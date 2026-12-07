@@ -313,7 +313,7 @@ export default function App() {
   }, [currentUser, refreshWorkspace]);
 
   function handleOpenConnectNextdoor() {
-    setActiveNav('nextdoor-accounts');
+    setActiveNav((prev) => (prev.startsWith('surrey-') ? 'surrey-nextdoor-account' : 'nextdoor-accounts'));
     setConnectWizardSignal((s) => s + 1);
   }
 
@@ -443,31 +443,31 @@ export default function App() {
           : `${connectedAccountCount} active`;
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex">
+    <div className="min-h-screen bg-[#f6f5f0] dark:bg-[#0c1210] text-slate-900 dark:text-slate-100 flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-        <div className="h-16 px-5 flex items-center gap-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#111916]">
+        <div className="h-16 px-5 flex items-center gap-3 border-b border-stone-200/80 dark:border-slate-800 shrink-0">
           <img
             src={activeProfile?.logoUrl || '/src/assets/images/surrey_oak_logo_1796382768769.jpg'}
             alt="Surrey OAK Landscapes"
             referrerPolicy="no-referrer"
-            className="w-8 h-8 rounded-lg object-cover border border-slate-200 dark:border-slate-700"
+            className="w-8 h-8 rounded-lg object-cover border border-stone-200 dark:border-slate-700 shrink-0"
           />
           <div className="min-w-0">
             <span className="block text-sm font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap truncate">
               Surrey OAK Landscapes
             </span>
-            <span className="block text-[10px] font-medium text-emerald-700 dark:text-lime-400 truncate">
-              Camberley · Surrey, UK
+            <span className="block text-[11px] font-medium text-emerald-800 dark:text-emerald-400 truncate">
+              Camberley · Surrey
             </span>
           </div>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
           {/* Dedicated Surrey OAK Marketing Section */}
           <div className="space-y-0.5">
-            <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-emerald-900 dark:text-lime-400">
-              SURREY OAK MARKETING
+            <div className="px-3 pb-1.5 text-[11px] font-semibold tracking-tight text-emerald-900 dark:text-emerald-400">
+              Surrey OAK Marketing
             </div>
             {SURREY_OAK_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -476,18 +476,18 @@ export default function App() {
                 <button
                   key={item.key}
                   onClick={() => setActiveNav(item.key)}
-                  className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                  className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium rounded-lg surface-transition whitespace-nowrap ${
                     active
-                      ? 'bg-emerald-900 text-white dark:bg-emerald-900/90 dark:text-lime-300'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-emerald-50/70 dark:hover:bg-slate-800/70 hover:text-emerald-950 dark:hover:text-white'
+                      ? 'bg-[#144530] text-white dark:bg-emerald-900/85 dark:text-emerald-50'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-stone-100/90 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-lime-400' : ''}`} />
+                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-emerald-200' : 'text-slate-400 dark:text-slate-500'}`} />
                     <span className="truncate">{item.label}</span>
                   </span>
                   {item.key === 'surrey-nextdoor-account' && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-mono tabular-nums opacity-80">
+                    <span className={`inline-flex items-center gap-1.5 text-[11px] font-mono tabular-nums ${active ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'}`}>
                       <span
                         aria-hidden="true"
                         className={`w-2 h-2 rounded-full shrink-0 ${
@@ -496,7 +496,7 @@ export default function App() {
                             : surreyAccounts.some((a) => a.status === 'needs_reauth' || a.status === 'paused')
                               ? 'bg-amber-400'
                               : surreyAccounts.length > 0
-                                ? 'bg-lime-400'
+                                ? 'bg-emerald-400'
                                 : 'bg-slate-400'
                         }`}
                       />
@@ -504,7 +504,11 @@ export default function App() {
                     </span>
                   )}
                   {item.key === 'surrey-approval-centre' && surreyPendingApprovalCount > 0 && (
-                    <span className="text-[10px] font-mono tabular-nums font-semibold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">
+                    <span
+                      className={`text-[11px] font-mono tabular-nums font-semibold ${
+                        active ? 'text-amber-200' : 'text-amber-700 dark:text-amber-400'
+                      }`}
+                    >
                       {surreyPendingApprovalCount}
                     </span>
                   )}
@@ -514,9 +518,9 @@ export default function App() {
           </div>
 
           {/* Existing Workspace & Community Automation Modules */}
-          <div className="space-y-0.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-              WORKSPACE &amp; ENGAGEMENT
+          <div className="space-y-0.5 pt-3 border-t border-stone-200/70 dark:border-slate-800">
+            <div className="px-3 pb-1.5 text-[11px] font-semibold tracking-tight text-slate-500 dark:text-slate-400">
+              Workspace &amp; Engagement
             </div>
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -525,20 +529,20 @@ export default function App() {
                 <button
                   key={item.key}
                   onClick={() => setActiveNav(item.key)}
-                  className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                  className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium rounded-lg surface-transition whitespace-nowrap ${
                     active
-                      ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-stone-100 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-stone-100/80 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <Icon className="w-4 h-4 shrink-0" />
+                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-emerald-800 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'}`} />
                     <span className="truncate">{item.label}</span>
                   </span>
                   {item.key === 'nextdoor-accounts' && (
                     <span
                       title={accountHealthTitle}
-                      className="inline-flex items-center gap-1.5 text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400"
                     >
                       <span aria-hidden="true" className={`w-2 h-2 rounded-full shrink-0 ${accountHealthDotClass}`} />
                       <span>{connectedAccountCount}</span>
@@ -550,16 +554,16 @@ export default function App() {
           </div>
         </nav>
 
-        <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div className="p-4 border-t border-stone-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={openAvatarModal}
             title={activeUser.avatarUrl ? 'Change or remove profile photo' : 'Add profile photo'}
-            className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-lg p-1 -m-1 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors group"
+            className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-lg p-1.5 -m-1.5 hover:bg-stone-100 dark:hover:bg-slate-800/70 surface-transition group"
           >
             <div className="relative shrink-0">
               <MemberAvatar name={activeUser.name} avatarUrl={activeUser.avatarUrl} sizeClass="w-8 h-8" textClass="text-xs" />
-              <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 group-hover:text-emerald-700 dark:group-hover:text-emerald-400">
+              <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-700 flex items-center justify-center text-slate-500 group-hover:text-emerald-800 dark:group-hover:text-emerald-400">
                 <Camera className="w-2 h-2" />
               </span>
             </div>
@@ -571,7 +575,7 @@ export default function App() {
           <button
             onClick={handleLogout}
             title="Sign out"
-            className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 shrink-0"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-stone-100 dark:hover:bg-slate-800 shrink-0 surface-transition"
           >
             <LogOut className="w-4 h-4" />
           </button>
@@ -582,7 +586,7 @@ export default function App() {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-slate-950/60" onClick={() => setMobileMenuOpen(false)} />
-          <aside className="relative w-64 max-w-[80vw] bg-white dark:bg-slate-900 h-full border-r border-slate-200 dark:border-slate-800 flex flex-col">
+          <aside className="relative w-64 max-w-[80vw] bg-white dark:bg-[#111916] h-full border-r border-stone-200 dark:border-slate-800 flex flex-col">
             <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-2 min-w-0">
                 <img
@@ -599,8 +603,8 @@ export default function App() {
             </div>
             <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
               <div className="space-y-0.5">
-                <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-emerald-900 dark:text-lime-400">
-                  SURREY OAK MARKETING
+                <div className="px-3 pb-1 text-[11px] font-semibold tracking-tight text-emerald-900 dark:text-emerald-400">
+                  Surrey OAK Marketing
                 </div>
                 {SURREY_OAK_NAV_ITEMS.map((item) => {
                   const Icon = item.icon;
@@ -614,12 +618,12 @@ export default function App() {
                       }}
                       className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 text-xs font-medium rounded-lg ${
                         active
-                          ? 'bg-emerald-900 text-white'
+                          ? 'bg-[#144530] text-white'
                           : 'text-slate-600 dark:text-slate-400'
                       }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
-                        <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-lime-400' : ''}`} />
+                        <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-emerald-200' : ''}`} />
                         <span className="truncate">{item.label}</span>
                       </span>
                     </button>
@@ -627,9 +631,9 @@ export default function App() {
                 })}
               </div>
 
-              <div className="space-y-0.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  WORKSPACE &amp; ENGAGEMENT
+              <div className="space-y-0.5 pt-2 border-t border-stone-200/70 dark:border-slate-800">
+                <div className="px-3 pb-1 text-[11px] font-semibold tracking-tight text-slate-500 dark:text-slate-400">
+                  Workspace &amp; Engagement
                 </div>
                 {NAV_ITEMS.map((item) => {
                   const Icon = item.icon;
@@ -642,7 +646,7 @@ export default function App() {
                       }}
                       className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 text-xs font-medium rounded-lg ${
                         activeNav === item.key
-                          ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300'
+                          ? 'bg-stone-100 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold'
                           : 'text-slate-600 dark:text-slate-400'
                       }`}
                     >
@@ -661,7 +665,7 @@ export default function App() {
                 })}
               </div>
             </nav>
-            <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+            <div className="p-4 border-t border-stone-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -669,7 +673,7 @@ export default function App() {
                   openAvatarModal();
                 }}
                 title={activeUser.avatarUrl ? 'Change or remove profile photo' : 'Add profile photo'}
-                className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-lg p-1 -m-1 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors"
+                className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-lg p-1 -m-1 hover:bg-stone-100 dark:hover:bg-slate-800/70 transition-colors"
               >
                 <MemberAvatar name={activeUser.name} avatarUrl={activeUser.avatarUrl} sizeClass="w-8 h-8" textClass="text-xs" />
                 <div className="min-w-0">
@@ -692,7 +696,7 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
         {/* Top Bar Contract: Breadcrumb on Left, Concise Actions on Right */}
-        <header className="sticky top-0 z-30 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-16 bg-white/90 dark:bg-[#111916]/90 backdrop-blur border-b border-stone-200/90 dark:border-slate-800 px-5 sm:px-7 flex items-center justify-between gap-8">
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setMobileMenuOpen(true)}
@@ -702,10 +706,10 @@ export default function App() {
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-slate-400 dark:text-slate-500 hidden sm:inline truncate">
+              <span className="text-slate-500 dark:text-slate-400 hidden sm:inline truncate">
                 {activeProfile?.name ?? 'Surrey OAK Landscapes'}
               </span>
-              <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">/</span>
+              <span className="text-stone-300 dark:text-slate-700 hidden sm:inline">/</span>
               <h1 className="font-semibold text-slate-900 dark:text-white truncate">{activeNavMeta.label}</h1>
             </div>
           </div>
@@ -715,7 +719,7 @@ export default function App() {
               <button
                 onClick={() => setActiveNav('nextdoor-accounts')}
                 title="View Nextdoor account health"
-                className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border surface-transition whitespace-nowrap ${
                   failedAccountCount > 0
                     ? 'border-red-200 dark:border-red-900/80 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30'
                     : 'border-amber-200 dark:border-amber-900/80 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30'
@@ -734,10 +738,10 @@ export default function App() {
                 </span>
               </button>
             )}
-            {currentUser.permissions.canEditProfile && (
+            {activeUser.permissions.canEditProfile && (
               <button
                 onClick={handleOpenConnectNextdoor}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-[#144530] hover:bg-[#1a583d] text-white surface-transition whitespace-nowrap"
               >
                 <Link2 className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Connect Nextdoor</span>
@@ -748,7 +752,7 @@ export default function App() {
             <button
               onClick={() => setIsDark(!isDark)}
               aria-label="Toggle colour theme"
-              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              className="p-2 rounded-lg border border-stone-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-800 surface-transition"
             >
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -757,30 +761,30 @@ export default function App() {
               <button
                 onClick={() => setNotifOpen(!notifOpen)}
                 aria-label="Open notifications"
-                className="relative p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                className="relative p-2 rounded-lg border border-stone-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-800 surface-transition"
               >
                 <Bell className="w-4 h-4" />
                 {unreadNotifCount > 0 && (
-                  <span className="absolute -top-1 -right-1 px-1.5 min-w-[18px] h-[18px] rounded-full bg-emerald-700 text-white text-[10px] font-mono font-semibold flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 px-1.5 min-w-[18px] h-[18px] rounded-full bg-[#144530] text-white text-[10px] font-mono font-semibold flex items-center justify-center">
                     {unreadNotifCount}
                   </span>
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-lg z-50 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-[#111916] border border-stone-200 dark:border-slate-800 rounded-xl shadow-lg z-50 overflow-hidden">
+                  <div className="px-4 py-3 border-b border-stone-100 dark:border-slate-800 flex items-center justify-between">
                     <span className="text-xs font-semibold text-slate-900 dark:text-white">
                       Notifications ({unreadNotifCount} unread)
                     </span>
                     <button
                       onClick={handleMarkAllNotifsRead}
-                      className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                      className="text-[11px] font-medium text-emerald-800 dark:text-emerald-400 hover:underline"
                     >
                       Mark all read
                     </button>
                   </div>
-                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                  <div className="max-h-80 overflow-y-auto divide-y divide-stone-100 dark:divide-slate-800">
                     {notifications.length === 0 ? (
                       <div className="p-4 text-xs text-slate-500">No notifications.</div>
                     ) : (
@@ -809,7 +813,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-5 sm:p-7 lg:p-9 max-w-[1460px] w-full mx-auto">
           {/* SURREY OAK MARKETING Views */}
           {(activeNav === 'surrey-overview' ||
             activeNav === 'surrey-nextdoor-account' ||
@@ -836,9 +840,12 @@ export default function App() {
               leads={surreyLeads}
               images={surreyImages}
               globalSettings={globalSettings}
-              currentUser={currentUser}
+              currentUser={activeUser}
               onNavigate={(nav) => setActiveNav(nav as NavKey)}
-              onOpenConnectWizard={handleOpenConnectNextdoor}
+              onOpenConnectWizard={() => {
+                setActiveNav('nextdoor-accounts');
+                setConnectWizardSignal((s) => s + 1);
+              }}
               onRefresh={() => refreshWorkspace()}
             />
           )}
@@ -863,7 +870,7 @@ export default function App() {
               posts={surreyPosts}
               images={surreyImages}
               globalSettings={globalSettings}
-              currentUser={currentUser}
+              currentUser={activeUser}
               preselectedImage={preselectedImage}
               onClearPreselectedImage={() => setPreselectedImage(null)}
               onRefresh={() => refreshWorkspace()}
@@ -875,7 +882,7 @@ export default function App() {
             <SurreyOakImageLibraryView
               images={surreyImages}
               locations={surreyProfile?.serviceAreas ?? []}
-              currentUser={currentUser}
+              currentUser={activeUser}
               onRefresh={() => refreshWorkspace()}
               onUseInGenerator={(img) => {
                 setPreselectedImage(img);
@@ -889,7 +896,7 @@ export default function App() {
               posts={surreyPosts}
               comments={comments.filter((c) => c.businessProfileId === SURREY_OAK_PROFILE_ID)}
               globalSettings={globalSettings}
-              currentUser={currentUser}
+              currentUser={activeUser}
               onRefresh={() => refreshWorkspace()}
             />
           )}
@@ -899,7 +906,7 @@ export default function App() {
               summary={surreySummary}
               posts={surreyPosts}
               leads={surreyLeads}
-              currentUser={currentUser}
+              currentUser={activeUser}
               onRefresh={() => refreshWorkspace()}
             />
           )}
@@ -909,7 +916,7 @@ export default function App() {
               modules={automationModules}
               globalSettings={globalSettings}
               logs={logs}
-              currentUser={currentUser}
+              currentUser={activeUser}
               onRefresh={() => refreshWorkspace()}
             />
           )}
@@ -933,7 +940,7 @@ export default function App() {
               activeProfile={activeProfile}
               knowledgeBase={surreyKnowledgeBase}
               images={surreyImages}
-              currentUser={currentUser}
+              currentUser={activeUser}
               onRefresh={() => refreshWorkspace()}
               onOpenConnectNextdoor={handleOpenConnectNextdoor}
             />
@@ -947,7 +954,7 @@ export default function App() {
               activeProfile={activeProfile}
               knowledgeBase={surreyKnowledgeBase}
               images={surreyImages}
-              currentUser={currentUser}
+              currentUser={activeUser}
               onRefresh={() => refreshWorkspace()}
               onOpenConnectNextdoor={handleOpenConnectNextdoor}
             />
@@ -959,7 +966,7 @@ export default function App() {
               replies={replies}
               posts={posts}
               globalSettings={globalSettings}
-              currentUser={currentUser}
+              currentUser={activeUser}
               onRefresh={() => refreshWorkspace()}
             />
           )}
@@ -969,7 +976,7 @@ export default function App() {
               config={monitoringConfig}
               discussions={discussions}
               activeProfile={activeProfile}
-              currentUser={currentUser}
+              currentUser={activeUser}
               onRefresh={() => refreshWorkspace()}
             />
           )}
@@ -979,7 +986,7 @@ export default function App() {
               posts={posts}
               comments={comments}
               globalSettings={globalSettings}
-              currentUser={currentUser}
+              currentUser={activeUser}
               onRefresh={() => refreshWorkspace()}
             />
           )}
@@ -989,7 +996,7 @@ export default function App() {
               leads={leads}
               teamMembers={teamMembers}
               activeProfile={activeProfile}
-              currentUser={currentUser}
+              currentUser={activeUser}
               onRefresh={() => refreshWorkspace()}
             />
           )}
@@ -1003,7 +1010,7 @@ export default function App() {
               mode="accounts"
               profiles={profiles}
               accounts={accounts}
-              currentUser={currentUser}
+              currentUser={activeUser}
               isDark={isDark}
               connectWizardSignal={connectWizardSignal}
               onToggleTheme={() => setIsDark(!isDark)}
@@ -1016,7 +1023,7 @@ export default function App() {
               mode="integrations"
               profiles={profiles}
               accounts={accounts}
-              currentUser={currentUser}
+              currentUser={activeUser}
               isDark={isDark}
               connectWizardSignal={connectWizardSignal}
               onToggleTheme={() => setIsDark(!isDark)}
@@ -1029,7 +1036,7 @@ export default function App() {
               mode="settings"
               profiles={profiles}
               accounts={accounts}
-              currentUser={currentUser}
+              currentUser={activeUser}
               isDark={isDark}
               connectWizardSignal={connectWizardSignal}
               onToggleTheme={() => setIsDark(!isDark)}
@@ -1042,7 +1049,7 @@ export default function App() {
               modules={automationModules}
               globalSettings={globalSettings}
               logs={logs}
-              currentUser={currentUser}
+              currentUser={activeUser}
               onRefresh={() => refreshWorkspace()}
             />
           )}

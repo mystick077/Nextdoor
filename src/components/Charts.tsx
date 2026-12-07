@@ -24,7 +24,7 @@ export function InteractiveDualBarChart({
   const slice = data.slice(-14);
   if (slice.length === 0) {
     return (
-      <div className="h-52 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 flex items-center justify-center px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+      <div className="h-52 rounded-lg border border-dashed border-stone-200 dark:border-slate-800 bg-stone-50/50 dark:bg-slate-950/30 flex items-center justify-center px-6 text-center text-xs text-slate-500 dark:text-slate-400">
         No activity data recorded yet — publish a Surrey OAK post or sync engagement to populate trends.
       </div>
     );
@@ -115,7 +115,7 @@ export function InteractiveAreaChart({
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   if (data.length === 0) {
     return (
-      <div className="h-52 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 flex items-center justify-center px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+      <div className="h-52 rounded-lg border border-dashed border-stone-200 dark:border-slate-800 bg-stone-50/50 dark:bg-slate-950/30 flex items-center justify-center px-6 text-center text-xs text-slate-500 dark:text-slate-400">
         No engagement readings yet — metrics update automatically as Surrey OAK posts and replies are recorded.
       </div>
     );

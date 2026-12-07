@@ -27,6 +27,7 @@ export function LeadsView({ leads, teamMembers, activeProfile, currentUser, onRe
   const [newContact, setNewContact] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newPriority, setNewPriority] = useState<'High' | 'Medium' | 'Low'>('High');
+  const [newAssignedTo, setNewAssignedTo] = useState(teamMembers[0]?.name ?? currentUser.name);
 
   const filtered = leads.filter((l) => {
     if (statusFilter !== 'all' && l.status !== statusFilter) return false;
@@ -126,7 +127,7 @@ export function LeadsView({ leads, teamMembers, activeProfile, currentUser, onRe
           contactInfo: newContact,
           enquiryDescription: newDesc,
           priority: newPriority,
-          assignedTo: teamMembers[0]?.name ?? currentUser.name,
+          assignedTo: newAssignedTo || teamMembers[0]?.name || currentUser.name,
         }),
       });
       const createdName = newCustomer;
@@ -527,11 +528,17 @@ export function LeadsView({ leads, teamMembers, activeProfile, currentUser, onRe
             <div className="grid grid-cols-2 gap-3">
               <input
                 type="text"
+                list="leads-surrey-locations"
                 placeholder="Location / Postcode"
                 value={newLocation}
                 onChange={(e) => setNewLocation(e.target.value)}
                 className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
               />
+              <datalist id="leads-surrey-locations">
+                {(activeProfile?.serviceAreas ?? []).map((area) => (
+                  <option key={area} value={area} />
+                ))}
+              </datalist>
               <select
                 value={newPriority}
                 onChange={(e) => setNewPriority(e.target.value as 'High' | 'Medium' | 'Low')}
@@ -542,13 +549,24 @@ export function LeadsView({ leads, teamMembers, activeProfile, currentUser, onRe
                 <option value="Low">Low Priority</option>
               </select>
             </div>
-            <input
-              type="text"
-              placeholder="Voluntary Contact Info (if provided)"
-              value={newContact}
-              onChange={(e) => setNewContact(e.target.value)}
-              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-            />
+            <div className="grid grid-cols-2 gap-3">
+              <input
+                type="text"
+                placeholder="Voluntary Contact Info (if provided)"
+                value={newContact}
+                onChange={(e) => setNewContact(e.target.value)}
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+              <select
+                value={newAssignedTo}
+                onChange={(e) => setNewAssignedTo(e.target.value)}
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+              >
+                {teamMembers.map((m) => (
+                  <option key={m.id} value={m.name}>{m.name}</option>
+                ))}
+              </select>
+            </div>
             <textarea
               rows={3}
               required

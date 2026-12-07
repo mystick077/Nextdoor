@@ -21,6 +21,7 @@ import {
   formatBritishDateTime,
   POST_CATEGORIES,
   SURREY_OAK_PROFILE_ID,
+  SURREY_OAK_SERVICE_CATEGORIES,
   toLocalDatetimeInput,
 } from '../lib/api';
 import type {
@@ -51,6 +52,7 @@ interface GeneratedVariation {
   unverifiedClaims: string[];
   matchedKbServices: string[];
   brandCheckNotes: string;
+  imageUrl?: string;
   validationStale?: boolean;
   validating?: boolean;
 }
@@ -109,9 +111,12 @@ export function PostsAndGeneratorView({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [editingPost, setEditingPost] = useState<PostItem | null>(null);
   const [engagementPost, setEngagementPost] = useState<PostItem | null>(null);
+  const [engViews, setEngViews] = useState(0);
   const [engLikes, setEngLikes] = useState(0);
   const [engRecs, setEngRecs] = useState(0);
   const [engComments, setEngComments] = useState(0);
+  const [engShares, setEngShares] = useState(0);
+  const [engClicks, setEngClicks] = useState(0);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // AI Generator State
@@ -180,6 +185,7 @@ export function PostsAndGeneratorView({
         hallucinatedTestimonials: v.hallucinatedTestimonials ?? [],
         unverifiedClaims: v.unverifiedClaims ?? [],
         matchedKbServices: v.matchedKbServices ?? [],
+        imageUrl: selectedImageUrl,
         validationStale: false,
       }));
       setVariations(normalised);
@@ -222,6 +228,7 @@ export function PostsAndGeneratorView({
           title: v.title,
           body: v.body,
           cta: v.cta,
+          serviceCategory: v.matchedKbServices[0] ?? '',
           targetLocation: neighbourhood,
         }),
       });
@@ -281,11 +288,12 @@ export function PostsAndGeneratorView({
           title: v.title,
           body: v.body,
           category,
+          serviceCategory: v.matchedKbServices[0] ?? '',
           tone,
           neighbourhood,
           hashtags: v.hashtags,
           cta: v.cta,
-          imageUrl: selectedImageUrl,
+          imageUrl: v.imageUrl !== undefined ? v.imageUrl : selectedImageUrl,
           imagePrompt: v.imagePrompt,
           origin: 'ai_generated',
           status: targetStatus,
@@ -405,9 +413,12 @@ export function PostsAndGeneratorView({
       await apiFetch(`/api/posts/${engagementPost.id}/engagement`, {
         method: 'POST',
         body: JSON.stringify({
+          viewsCount: engViews,
           likesCount: engLikes,
           recommendationsCount: engRecs,
           commentsCount: engComments,
+          sharesCount: engShares,
+          websiteClicksCount: engClicks,
         }),
       });
       setEngagementPost(null);
@@ -549,10 +560,16 @@ export function PostsAndGeneratorView({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Target Neighbourhood</label>
                 <input
                   type="text"
+                  list="surrey-service-areas"
                   value={neighbourhood}
                   onChange={(e) => setNeighbourhood(e.target.value)}
                   className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
                 />
+                <datalist id="surrey-service-areas">
+                  {(activeProfile?.serviceAreas ?? []).map((area) => (
+                    <option key={area} value={area} />
+                  ))}
+                </datalist>
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Nextdoor Page</label>
@@ -805,6 +822,26 @@ export function PostsAndGeneratorView({
                         className="px-3 py-1.5 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-400"
                       />
                     </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                        Attached Portfolio Visual
+                      </label>
+                      <select
+                        value={v.imageUrl ?? selectedImageUrl}
+                        onChange={(e) =>
+                          setVariations((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, imageUrl: e.target.value } : item
+                            )
+                          )
+                        }
+                        className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200"
+                      >
+                        {galleryImages.map((img, gi) => (
+                          <option key={`${img.url}-${gi}`} value={img.url}>{img.label}</option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                   <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
                     <span className="font-medium text-slate-700 dark:text-slate-300">Suggested Image Prompt:</span> {v.imagePrompt}
@@ -991,9 +1028,12 @@ export function PostsAndGeneratorView({
                                 <button
                                   onClick={() => {
                                     setEngagementPost(post);
+                                    setEngViews(post.viewsCount);
                                     setEngLikes(post.likesCount);
                                     setEngRecs(post.recommendationsCount);
                                     setEngComments(post.commentsCount);
+                                    setEngShares(post.sharesCount);
+                                    setEngClicks(post.websiteClicksCount);
                                   }}
                                   className="inline-flex items-center gap-1 font-sans text-emerald-700 dark:text-emerald-400 hover:underline"
                                 >
@@ -1097,7 +1137,17 @@ export function PostsAndGeneratorView({
               <h3 className="text-base font-semibold text-slate-900 dark:text-white">Update Post Engagement</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">{engagementPost.title}</p>
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Views</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={engViews}
+                  onChange={(e) => setEngViews(Number(e.target.value))}
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                />
+              </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Likes</label>
                 <input
@@ -1125,6 +1175,26 @@ export function PostsAndGeneratorView({
                   min={0}
                   value={engComments}
                   onChange={(e) => setEngComments(Number(e.target.value))}
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Shares</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={engShares}
+                  onChange={(e) => setEngShares(Number(e.target.value))}
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Site Clicks</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={engClicks}
+                  onChange={(e) => setEngClicks(Number(e.target.value))}
                   className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
                 />
               </div>
@@ -1233,11 +1303,32 @@ export function PostsAndGeneratorView({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Neighbourhood</label>
                 <input
                   type="text"
+                  list="surrey-service-areas-edit"
                   value={editingPost.neighbourhood}
                   onChange={(e) => setEditingPost({ ...editingPost, neighbourhood: e.target.value })}
                   className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
                 />
+                <datalist id="surrey-service-areas-edit">
+                  {(activeProfile?.serviceAreas ?? []).map((area) => (
+                    <option key={area} value={area} />
+                  ))}
+                </datalist>
               </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Service Category</label>
+                <select
+                  value={editingPost.serviceCategory || ''}
+                  onChange={(e) => setEditingPost({ ...editingPost, serviceCategory: e.target.value })}
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                >
+                  <option value="">General Landscaping</option>
+                  {SURREY_OAK_SERVICE_CATEGORIES.map((sc) => (
+                    <option key={sc} value={sc}>{sc}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Call to Action</label>
                 <input
@@ -1247,13 +1338,32 @@ export function PostsAndGeneratorView({
                   className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
                 />
               </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Hashtags</label>
+                <input
+                  type="text"
+                  value={editingPost.hashtags}
+                  onChange={(e) => setEditingPost({ ...editingPost, hashtags: e.target.value })}
+                  className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                />
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Status</label>
                 <select
                   value={editingPost.status}
-                  onChange={(e) => setEditingPost({ ...editingPost, status: e.target.value as PublishStatus })}
+                  onChange={(e) => {
+                    const nextStatus = e.target.value as PublishStatus;
+                    setEditingPost({
+                      ...editingPost,
+                      status: nextStatus,
+                      scheduledFor:
+                        nextStatus === 'scheduled' && !editingPost.scheduledFor
+                          ? new Date(Date.now() + 3600000).toISOString()
+                          : editingPost.scheduledFor,
+                    });
+                  }}
                   className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
                 >
                   <option value="draft">Draft</option>

@@ -17,6 +17,7 @@ import {
   Sparkles,
   Trash2,
   Unlink,
+  Wifi,
   Wrench,
   XCircle,
 } from 'lucide-react';
@@ -192,6 +193,8 @@ export function SurreyOakMarketingView({
     partnerToken: '',
   });
   const [savingAccount, setSavingAccount] = useState(false);
+  const [testingAccountConn, setTestingAccountConn] = useState(false);
+  const [accountTestResult, setAccountTestResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [diagnosticReport, setDiagnosticReport] = useState<AccountDiagnosticReport | null>(null);
   const [runningAccountId, setRunningAccountId] = useState<string | null>(null);
 
@@ -425,11 +428,38 @@ export function SurreyOakMarketingView({
       }
       setConnectModalOpen(false);
       setEditingAccount(null);
+      setAccountTestResult(null);
       await onRefresh();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Connection failed.');
     } finally {
       setSavingAccount(false);
+    }
+  }
+
+  async function handleTestAccountFormConnection() {
+    setTestingAccountConn(true);
+    setAccountTestResult(null);
+    try {
+      const res = await apiFetch<{ ok: boolean; message?: string }>('/api/nextdoor-accounts/test-connection', {
+        method: 'POST',
+        body: JSON.stringify({
+          accountId: editingAccount?.id,
+          persist: false,
+          connectionType: accountForm.connectionType,
+          pageUrl: accountForm.pageUrl,
+          apiEndpoint: accountForm.apiEndpoint,
+          partnerToken: accountForm.partnerToken,
+        }),
+      });
+      setAccountTestResult({ ok: res.ok, message: res.message || 'Connection verified.' });
+    } catch (err) {
+      setAccountTestResult({
+        ok: false,
+        message: err instanceof Error ? err.message : 'Connection verification failed.',
+      });
+    } finally {
+      setTestingAccountConn(false);
     }
   }
 
@@ -525,21 +555,30 @@ export function SurreyOakMarketingView({
 
   // --- SECTION 1: BUSINESS OVERVIEW ---
   if (section === 'overview') {
+    const featuredVisual =
+      images.find((i) => i.approved) ??
+      images[0] ?? {
+        title: 'Bespoke Surrey Garden Design & Sandstone Terrace',
+        location: 'Surrey, UK',
+        imageUrl: '/src/assets/images/surrey_oak_garden_design_1796382769506.jpg',
+        altText: 'Surrey OAK Landscapes garden terrace and planting design',
+      };
+
     return (
-      <div className="space-y-6">
-        {/* Hero / Identity Strip */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
-          <div className="flex flex-wrap items-start justify-between gap-6">
+      <div className="space-y-7">
+        {/* Hero / Architectural Identity Showcase */}
+        <div className="bg-white dark:bg-[#111916] border border-stone-200/90 dark:border-slate-800 rounded-2xl overflow-hidden grid grid-cols-1 xl:grid-cols-12 items-stretch">
+          <div className="xl:col-span-8 p-6 sm:p-7 flex flex-col justify-between gap-6">
             <div className="flex items-start gap-4 min-w-0">
               <img
                 src={profile?.logoUrl || '/src/assets/images/surrey_oak_logo_1796382768769.jpg'}
                 alt="Surrey OAK Landscapes"
                 referrerPolicy="no-referrer"
-                className="w-16 h-16 rounded-xl object-cover border border-emerald-900/15 dark:border-emerald-700/30 shrink-0"
+                className="w-16 h-16 rounded-xl object-cover border border-stone-200 dark:border-slate-700 shrink-0"
               />
-              <div className="min-w-0 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">
+              <div className="min-w-0 space-y-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
                     Surrey OAK Landscapes
                   </h2>
                   <span
@@ -549,48 +588,80 @@ export function SurreyOakMarketingView({
                     <span>Nextdoor: {accountSummary.label}</span>
                   </span>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl leading-relaxed">
+                <p className="text-sm text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
                   {knowledgeBase?.overview || profile?.description}
                 </p>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400 pt-1">
-                  <span>{knowledgeBase?.address || 'QUATRO HOUSE, Frimley Rd, Camberley GU16 7ER'}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums">{profile?.phone || '07356 220249'}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{profile?.email || 'info@surreyoaklandscapes.co.uk'}</span>
-                  <span aria-hidden="true">·</span>
-                  <a
-                    href={profile?.website || 'https://surreyoaklandscapes.co.uk/'}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-emerald-800 dark:text-lime-400 font-medium hover:underline"
-                  >
-                    <span>surreyoaklandscapes.co.uk</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              {canEdit && (
+            <div className="pt-4 border-t border-stone-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400">
+                <span>{knowledgeBase?.address || 'QUATRO HOUSE, Frimley Rd, Camberley GU16 7ER'}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">{profile?.phone || '07356 220249'}</span>
+                <span aria-hidden="true">·</span>
+                <span>{profile?.email || 'info@surreyoaklandscapes.co.uk'}</span>
+                <span aria-hidden="true">·</span>
+                <a
+                  href={profile?.website || 'https://surreyoaklandscapes.co.uk/'}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[#144530] dark:text-emerald-400 font-medium hover:underline"
+                >
+                  <span>surreyoaklandscapes.co.uk</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={handleSyncWebsite}
+                    disabled={syncingWebsite}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 hover:bg-stone-50 dark:hover:bg-slate-800 surface-transition whitespace-nowrap"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${syncingWebsite ? 'animate-spin' : ''}`} />
+                    <span>{syncingWebsite ? 'Syncing Website...' : 'Sync Website Content'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={handleSyncWebsite}
-                  disabled={syncingWebsite}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                  onClick={() => onNavigate('surrey-ai-generator')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#144530] hover:bg-[#1a583d] text-white surface-transition whitespace-nowrap"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${syncingWebsite ? 'animate-spin' : ''}`} />
-                  <span>{syncingWebsite ? 'Syncing Website...' : 'Sync Website Content'}</span>
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-200" />
+                  <span>Generate Surrey OAK Post</span>
                 </button>
-              )}
+              </div>
+            </div>
+          </div>
+
+          {/* Right Featured Portfolio Panel */}
+          <div className="xl:col-span-4 relative min-h-[210px] xl:min-h-full bg-[#143628] overflow-hidden">
+            <img
+              src={featuredVisual.imageUrl}
+              alt={featuredVisual.altText || featuredVisual.title}
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/15"
+            />
+            <div className="relative z-10 h-full p-5 flex flex-col justify-end text-white">
+              <div className="text-[11px] font-medium text-emerald-200">
+                Featured Portfolio · {featuredVisual.location}
+              </div>
+              <div className="text-sm font-semibold text-white mt-0.5 line-clamp-2">
+                {featuredVisual.title}
+              </div>
               <button
                 type="button"
-                onClick={() => onNavigate('surrey-ai-generator')}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white whitespace-nowrap"
+                onClick={() => onNavigate('surrey-image-library')}
+                className="mt-2.5 self-start text-xs font-medium text-white/95 hover:text-white underline underline-offset-4"
               >
-                <Sparkles className="w-3.5 h-3.5 text-lime-400" />
-                <span>Generate Surrey OAK Post</span>
+                Open Image Library
               </button>
             </div>
           </div>
@@ -600,47 +671,47 @@ export function SurreyOakMarketingView({
 
         {/* Verified Operational KPIs (Strictly real counts — 0 fabricated metrics) */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Posts Published</div>
-            <div className="text-2xl font-semibold text-slate-900 dark:text-white font-mono tabular-nums mt-1">
+          <div className="bg-white dark:bg-[#111916] border border-stone-200/90 dark:border-slate-800 rounded-xl p-4">
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Posts Published</div>
+            <div className="text-2xl font-semibold text-slate-900 dark:text-white font-mono tabular-nums mt-1.5">
               {publishedCount}
             </div>
-            <div className="text-[11px] text-slate-400 mt-1">Verified Nextdoor posts</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Verified Nextdoor posts</div>
           </div>
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Scheduled Queue</div>
-            <div className="text-2xl font-semibold text-slate-900 dark:text-white font-mono tabular-nums mt-1">
+          <div className="bg-white dark:bg-[#111916] border border-stone-200/90 dark:border-slate-800 rounded-xl p-4">
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Scheduled Queue</div>
+            <div className="text-2xl font-semibold text-slate-900 dark:text-white font-mono tabular-nums mt-1.5">
               {scheduledCount}
             </div>
-            <div className="text-[11px] text-slate-400 mt-1">Europe/London cadence</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Europe/London cadence</div>
           </div>
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Awaiting Approval</div>
-            <div className="text-2xl font-semibold text-amber-700 dark:text-amber-400 font-mono tabular-nums mt-1">
+          <div className="bg-white dark:bg-[#111916] border border-stone-200/90 dark:border-slate-800 rounded-xl p-4">
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Awaiting Approval</div>
+            <div className="text-2xl font-semibold text-amber-700 dark:text-amber-400 font-mono tabular-nums mt-1.5">
               {awaitingApprovalCount}
             </div>
-            <div className="text-[11px] text-slate-400 mt-1">Ready for review</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Ready for review</div>
           </div>
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Confirmed Services</div>
-            <div className="text-2xl font-semibold text-emerald-800 dark:text-lime-400 font-mono tabular-nums mt-1">
+          <div className="bg-white dark:bg-[#111916] border border-stone-200/90 dark:border-slate-800 rounded-xl p-4">
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Confirmed Services</div>
+            <div className="text-2xl font-semibold text-[#144530] dark:text-emerald-400 font-mono tabular-nums mt-1.5">
               {confirmedServiceCount}
             </div>
-            <div className="text-[11px] text-slate-400 mt-1">Across categories A–F</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Across categories A–F</div>
           </div>
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Approved Visuals</div>
-            <div className="text-2xl font-semibold text-slate-900 dark:text-white font-mono tabular-nums mt-1">
+          <div className="bg-white dark:bg-[#111916] border border-stone-200/90 dark:border-slate-800 rounded-xl p-4">
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Approved Visuals</div>
+            <div className="text-2xl font-semibold text-slate-900 dark:text-white font-mono tabular-nums mt-1.5">
               {images.filter((i) => i.approved).length}
             </div>
-            <div className="text-[11px] text-slate-400 mt-1">Surrey portfolio assets</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Surrey portfolio assets</div>
           </div>
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Tracked Leads</div>
-            <div className="text-2xl font-semibold text-slate-900 dark:text-white font-mono tabular-nums mt-1">
+          <div className="bg-white dark:bg-[#111916] border border-stone-200/90 dark:border-slate-800 rounded-xl p-4">
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Tracked Leads</div>
+            <div className="text-2xl font-semibold text-slate-900 dark:text-white font-mono tabular-nums mt-1.5">
               {leads.length}
             </div>
-            <div className="text-[11px] text-slate-400 mt-1">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
               {failedCount > 0 ? `${failedCount} failed delivery` : 'Recorded enquiries'}
             </div>
           </div>
@@ -657,105 +728,111 @@ export function SurreyOakMarketingView({
 
         {/* Operational Status Cards */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Nextdoor Publishing Channel</h3>
-              <Link2 className="w-4 h-4 text-emerald-700 dark:text-lime-400" />
+          <div className="bg-white dark:bg-[#111916] border border-stone-200/90 dark:border-slate-800 rounded-xl p-6 flex flex-col justify-between gap-4">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Nextdoor Publishing Channel</h3>
+                <Link2 className="w-4 h-4 text-[#144530] dark:text-emerald-400" />
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{accountSummary.detail}</p>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{accountSummary.detail}</p>
-            <div className="pt-2 flex flex-wrap gap-2">
+            <div className="pt-3 border-t border-stone-100 dark:border-slate-800 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => onNavigate('surrey-nextdoor-account')}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="px-3.5 py-2 text-xs font-medium rounded-lg border border-stone-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-stone-50 dark:hover:bg-slate-800 surface-transition"
               >
-                Manage Nextdoor Account
+                Manage Account
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('surrey-auto-publishing')}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-900 text-white hover:bg-emerald-800"
+                className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-[#144530] text-white hover:bg-[#1a583d] surface-transition"
               >
-                Open Publishing Queue
+                Publishing Queue
               </button>
             </div>
           </div>
 
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Publishing Mode &amp; Cadence</h3>
-              <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-lime-400" />
+          <div className="bg-white dark:bg-[#111916] border border-stone-200/90 dark:border-slate-800 rounded-xl p-6 flex flex-col justify-between gap-4">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Publishing Mode &amp; Cadence</h3>
+                <ShieldCheck className="w-4 h-4 text-[#144530] dark:text-emerald-400" />
+              </div>
+              <div className="text-xs text-slate-600 dark:text-slate-400 space-y-1.5">
+                <div>
+                  Active Mode:{' '}
+                  <strong className="text-slate-900 dark:text-white capitalize">
+                    {globalSettings?.publishingMode ?? 'approval'} Mode
+                  </strong>
+                </div>
+                <div className="font-mono tabular-nums">
+                  Quiet Hours: {globalSettings?.quietHoursStart ?? '21:00'}–{globalSettings?.quietHoursEnd ?? '07:30'}{' '}
+                  ({globalSettings?.timezone ?? 'Europe/London'})
+                </div>
+                <div className="font-mono tabular-nums">
+                  Caps: {globalSettings?.maxPostsPerDay ?? 2}/day · {globalSettings?.maxPostsPerWeek ?? 5}/week ·{' '}
+                  {globalSettings?.maxPromoPostsPerDay ?? 1} promo/day
+                </div>
+              </div>
             </div>
-            <div className="text-xs text-slate-600 dark:text-slate-400 space-y-1">
-              <div>
-                Active Mode:{' '}
-                <strong className="text-slate-900 dark:text-white capitalize">
-                  {globalSettings?.publishingMode ?? 'approval'} Mode
-                </strong>
-              </div>
-              <div className="font-mono tabular-nums">
-                Quiet Hours: {globalSettings?.quietHoursStart ?? '21:00'}–{globalSettings?.quietHoursEnd ?? '07:00'}{' '}
-                ({globalSettings?.timezone ?? 'Europe/London'})
-              </div>
-              <div className="font-mono tabular-nums">
-                Caps: {globalSettings?.maxPostsPerDay ?? 2}/day · {globalSettings?.maxPostsPerWeek ?? 5}/week ·{' '}
-                {globalSettings?.maxPromoPostsPerDay ?? 1} promo/day
-              </div>
-            </div>
-            <div className="pt-2 flex flex-wrap gap-2">
+            <div className="pt-3 border-t border-stone-100 dark:border-slate-800 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => onNavigate('surrey-approval-centre')}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="px-3.5 py-2 text-xs font-medium rounded-lg border border-stone-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-stone-50 dark:hover:bg-slate-800 surface-transition"
               >
                 Approval Centre ({awaitingApprovalCount})
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('surrey-automation-settings')}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="px-3.5 py-2 text-xs font-medium rounded-lg border border-stone-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-stone-50 dark:hover:bg-slate-800 surface-transition"
               >
                 Configure Rules
               </button>
             </div>
           </div>
 
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Knowledge Base &amp; Surrey Reach</h3>
-              <Globe className="w-4 h-4 text-emerald-700 dark:text-lime-400" />
+          <div className="bg-white dark:bg-[#111916] border border-stone-200/90 dark:border-slate-800 rounded-xl p-6 flex flex-col justify-between gap-4">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Knowledge Base &amp; Surrey Reach</h3>
+                <Globe className="w-4 h-4 text-[#144530] dark:text-emerald-400" />
+              </div>
+              <div className="text-xs text-slate-600 dark:text-slate-400 space-y-1.5">
+                <div>
+                  Target Surrey Towns:{' '}
+                  <strong className="text-slate-900 dark:text-white font-mono tabular-nums">
+                    {locationsList.length} locations
+                  </strong>
+                </div>
+                <div>
+                  Website Sync Status:{' '}
+                  <strong className="text-slate-900 dark:text-white capitalize">
+                    {knowledgeBase?.syncStatus ?? 'never'}
+                  </strong>{' '}
+                  ({formatRelativeTime(knowledgeBase?.lastSyncedAt)})
+                </div>
+                <div className="truncate text-[11px] text-slate-500">
+                  {locationsList.slice(0, 6).join(', ')}
+                  {locationsList.length > 6 ? ` +${locationsList.length - 6} more` : ''}
+                </div>
+              </div>
             </div>
-            <div className="text-xs text-slate-600 dark:text-slate-400 space-y-1">
-              <div>
-                Target Surrey Towns:{' '}
-                <strong className="text-slate-900 dark:text-white font-mono tabular-nums">
-                  {locationsList.length} locations
-                </strong>
-              </div>
-              <div>
-                Website Sync Status:{' '}
-                <strong className="text-slate-900 dark:text-white capitalize">
-                  {knowledgeBase?.syncStatus ?? 'never'}
-                </strong>{' '}
-                ({formatRelativeTime(knowledgeBase?.lastSyncedAt)})
-              </div>
-              <div className="truncate text-[11px] text-slate-500">
-                {locationsList.slice(0, 6).join(', ')}
-                {locationsList.length > 6 ? ` +${locationsList.length - 6} more` : ''}
-              </div>
-            </div>
-            <div className="pt-2 flex flex-wrap gap-2">
+            <div className="pt-3 border-t border-stone-100 dark:border-slate-800 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => onNavigate('surrey-knowledge-base')}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="px-3.5 py-2 text-xs font-medium rounded-lg border border-stone-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-stone-50 dark:hover:bg-slate-800 surface-transition"
               >
                 Knowledge Base
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('surrey-local-targeting')}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="px-3.5 py-2 text-xs font-medium rounded-lg border border-stone-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-stone-50 dark:hover:bg-slate-800 surface-transition"
               >
                 Surrey Targeting
               </button>
@@ -795,6 +872,7 @@ export function SurreyOakMarketingView({
                   apiEndpoint: '',
                   partnerToken: '',
                 });
+                setAccountTestResult(null);
                 setConnectModalOpen(true);
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white whitespace-nowrap"
@@ -854,7 +932,10 @@ export function SurreyOakMarketingView({
               {canEdit && (
                 <button
                   type="button"
-                  onClick={() => setConnectModalOpen(true)}
+                  onClick={() => {
+                    setAccountTestResult(null);
+                    setConnectModalOpen(true);
+                  }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white"
                 >
                   <Link2 className="w-3.5 h-3.5" />
@@ -974,6 +1055,7 @@ export function SurreyOakMarketingView({
                                 apiEndpoint: acc.apiEndpoint,
                                 partnerToken: '',
                               });
+                              setAccountTestResult(null);
                               setConnectModalOpen(true);
                             }}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -1134,27 +1216,53 @@ export function SurreyOakMarketingView({
                   </>
                 )}
 
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Daily Post Limit
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={5}
-                    value={accountForm.dailyPostLimit}
-                    onChange={(e) =>
-                      setAccountForm({ ...accountForm, dailyPostLimit: Number(e.target.value) })
-                    }
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
-                  />
+                <div className="flex items-end justify-between gap-3 sm:col-span-2">
+                  <div className="w-40">
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Daily Post Limit
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={5}
+                      value={accountForm.dailyPostLimit}
+                      onChange={(e) =>
+                        setAccountForm({ ...accountForm, dailyPostLimit: Number(e.target.value) })
+                      }
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleTestAccountFormConnection}
+                    disabled={testingAccountConn}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    <Wifi className="w-3.5 h-3.5" />
+                    <span>{testingAccountConn ? 'Testing...' : 'Test Connection'}</span>
+                  </button>
                 </div>
               </div>
+
+              {accountTestResult && (
+                <div
+                  className={`px-3.5 py-2.5 rounded-lg border text-xs ${
+                    accountTestResult.ok
+                      ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300'
+                      : 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900 text-red-800 dark:text-red-300'
+                  }`}
+                >
+                  {accountTestResult.message}
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setConnectModalOpen(false)}
+                  onClick={() => {
+                    setAccountTestResult(null);
+                    setConnectModalOpen(false);
+                  }}
                   className="px-4 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700"
                 >
                   Cancel
@@ -1471,12 +1579,32 @@ export function SurreyOakMarketingView({
                     ))}
                   </select>
                 </div>
-                <input
-                  placeholder="Surrey Town (e.g. Guildford)"
-                  value={newProject.location}
-                  onChange={(e) => setNewProject({ ...newProject, location: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    list="kb-project-locations"
+                    placeholder="Surrey Town (e.g. Guildford)"
+                    value={newProject.location}
+                    onChange={(e) => setNewProject({ ...newProject, location: e.target.value })}
+                    className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  />
+                  <datalist id="kb-project-locations">
+                    {locationsList.map((loc) => (
+                      <option key={loc} value={loc} />
+                    ))}
+                  </datalist>
+                  <select
+                    value={newProject.imageUrl}
+                    onChange={(e) => setNewProject({ ...newProject, imageUrl: e.target.value })}
+                    className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  >
+                    <option value="">Auto-select approved portfolio photo</option>
+                    {images.map((img) => (
+                      <option key={img.id} value={img.imageUrl}>
+                        {img.title} ({img.category})
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <textarea
                   required
                   rows={2}
@@ -1561,6 +1689,29 @@ export function SurreyOakMarketingView({
                     onChange={(e) => setNewTestimonial({ ...newTestimonial, verifiedSource: e.target.value })}
                     className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
                   />
+                  <input
+                    list="kb-testimonial-locations"
+                    placeholder="Surrey Town (e.g. Cobham)"
+                    value={newTestimonial.location}
+                    onChange={(e) => setNewTestimonial({ ...newTestimonial, location: e.target.value })}
+                    className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  />
+                  <datalist id="kb-testimonial-locations">
+                    {locationsList.map((loc) => (
+                      <option key={loc} value={loc} />
+                    ))}
+                  </datalist>
+                  <select
+                    value={newTestimonial.serviceCategory}
+                    onChange={(e) => setNewTestimonial({ ...newTestimonial, serviceCategory: e.target.value })}
+                    className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  >
+                    {serviceGroups.map((g) => (
+                      <option key={g.code} value={g.category}>
+                        {g.category}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <textarea
                   required

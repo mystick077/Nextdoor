@@ -1583,6 +1583,22 @@ export function SurreyOakPublishingViews({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Service Category (A–F)
+                    </label>
+                    <select
+                      value={editDraft.serviceCategory}
+                      onChange={(e) => setEditDraft({ ...editDraft, serviceCategory: e.target.value })}
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                    >
+                      {SURREY_OAK_SERVICE_CATEGORIES.map((sc) => (
+                        <option key={sc} value={sc}>
+                          {sc}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                       Target Surrey Town
                     </label>
                     <select
@@ -1597,6 +1613,30 @@ export function SurreyOakPublishingViews({
                       ))}
                     </select>
                   </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Call to Action
+                    </label>
+                    <input
+                      value={editDraft.cta}
+                      onChange={(e) => setEditDraft({ ...editDraft, cta: e.target.value })}
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Hashtags
+                    </label>
+                    <input
+                      value={editDraft.hashtags}
+                      onChange={(e) => setEditDraft({ ...editDraft, hashtags: e.target.value })}
+                      className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                       Scheduled Date &amp; Time
@@ -1608,23 +1648,23 @@ export function SurreyOakPublishingViews({
                       className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
                     />
                   </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Attached Portfolio Visual
-                  </label>
-                  <select
-                    value={editDraft.imageUrl}
-                    onChange={(e) => setEditDraft({ ...editDraft, imageUrl: e.target.value })}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                  >
-                    <option value="">No image attached</option>
-                    {approvedImages.map((img) => (
-                      <option key={img.id} value={img.imageUrl}>
-                        {img.title} ({img.category})
-                      </option>
-                    ))}
-                  </select>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Attached Portfolio Visual
+                    </label>
+                    <select
+                      value={editDraft.imageUrl}
+                      onChange={(e) => setEditDraft({ ...editDraft, imageUrl: e.target.value })}
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                    >
+                      <option value="">No image attached</option>
+                      {approvedImages.map((img) => (
+                        <option key={img.id} value={img.imageUrl}>
+                          {img.title} ({img.category})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
               <div className="flex justify-end gap-2">

@@ -1453,6 +1453,13 @@ async function startServer(): Promise<void> {
       return;
     }
 
+    const effectiveScheduledFor =
+      body.scheduledFor ?? (status === 'scheduled' ? new Date(Date.now() + 3600000).toISOString() : null);
+    if (status === 'scheduled' && (!effectiveScheduledFor || Number.isNaN(new Date(effectiveScheduledFor).getTime()))) {
+      res.status(400).json({ error: 'Provide a valid scheduled date and time for scheduled posts.' });
+      return;
+    }
+
     if (body.imageUrl && !isSafePortfolioImageUrl(body.imageUrl)) {
       res.status(400).json({ error: 'Selected image URL is invalid or unsafe.' });
       return;
@@ -1517,7 +1524,7 @@ async function startServer(): Promise<void> {
       validation.qualityScore,
       validation.duplicateCheckPassed ? 1 : 0,
       validation.notes,
-      body.scheduledFor ?? null,
+      effectiveScheduledFor,
       status === 'published' || status === 'manually_published' ? now : null,
       body.publishingMethod ?? '',
       approvedBy,
@@ -1595,12 +1602,46 @@ async function startServer(): Promise<void> {
       return;
     }
 
+    const nextAccountId = body.nextdoorAccountId !== undefined ? body.nextdoorAccountId.trim() : String(existing.nextdoor_account_id ?? '');
+    if (nextStatus === 'scheduled' && !nextAccountId) {
+      res.status(400).json({ error: 'Select a connected Nextdoor account before setting status to Scheduled.' });
+      return;
+    }
+
+    const rawScheduledFor =
+      body.scheduledFor !== undefined
+        ? body.scheduledFor
+        : existing.scheduled_for
+          ? String(existing.scheduled_for)
+          : null;
+    const nextScheduledFor =
+      nextStatus === 'scheduled' && !rawScheduledFor
+        ? new Date(Date.now() + 3600000).toISOString()
+        : rawScheduledFor;
+    if (nextStatus === 'scheduled' && (!nextScheduledFor || Number.isNaN(new Date(nextScheduledFor).getTime()))) {
+      res.status(400).json({ error: 'Provide a valid scheduled date and time when status is Scheduled.' });
+      return;
+    }
+
+    const isPromotingToApproved =
+      (nextStatus === 'approved' || nextStatus === 'scheduled') && !existing.approved_at;
+    const nextApprovedBy = isPromotingToApproved
+      ? (req.authUser?.name ?? 'User')
+      : existing.approved_by
+        ? String(existing.approved_by)
+        : null;
+    const nextApprovedAt = isPromotingToApproved
+      ? now
+      : existing.approved_at
+        ? String(existing.approved_at)
+        : null;
+
     db.prepare(`
       UPDATE posts
       SET title = ?, body = ?, category = ?, service_category = ?, variation_type = ?, tone = ?,
           neighbourhood = ?, hashtags = ?, cta = ?, image_url = ?, image_prompt = ?, content_hash = ?,
           status = ?, quality_score = ?, duplicate_check_passed = ?, brand_check_notes = ?,
-          scheduled_for = ?, nextdoor_account_id = ?, external_post_url = ?, updated_at = ?
+          scheduled_for = ?, nextdoor_account_id = ?, external_post_url = ?, approved_by = ?, approved_at = ?, updated_at = ?
       WHERE id = ?
     `).run(
       title,
@@ -1619,9 +1660,11 @@ async function startServer(): Promise<void> {
       validation.qualityScore,
       validation.duplicateCheckPassed ? 1 : 0,
       validation.notes,
-      body.scheduledFor !== undefined ? body.scheduledFor : (existing.scheduled_for ? String(existing.scheduled_for) : null),
-      body.nextdoorAccountId ?? String(existing.nextdoor_account_id),
+      nextScheduledFor,
+      nextAccountId,
       body.externalPostUrl !== undefined ? body.externalPostUrl : (existing.external_post_url ? String(existing.external_post_url) : null),
+      nextApprovedBy,
+      nextApprovedAt,
       now,
       id
     );
@@ -2594,7 +2637,7 @@ async function startServer(): Promise<void> {
         return;
       }
       const config = mapMonitoringConfig(configRow);
-      const discRows = db.prepare("SELECT * FROM monitored_discussions WHERE status != 'dismissed' LIMIT 15").all() as Record<string, unknown>[];
+      const discRows = db.prepare("SELECT * FROM monitored_discussions WHERE business_profile_id = ? AND status != 'dismissed' LIMIT 15").all(profile.id) as Record<string, unknown>[];
       const discussions = discRows.map(mapDiscussion);
 
       if (discussions.length > 0) {

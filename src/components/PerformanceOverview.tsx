@@ -102,25 +102,25 @@ export function PerformanceOverview({
         totalViews > 0
           ? `${totalInteractions} interactions across ${totalViews} views`
           : `${publishedCount} published posts tracked`,
-      color: '#15803d',
+      color: '#14532d',
     },
     {
       metric: 'Lead Conversion',
       value: Math.min(100, Math.max(0, leadConversionRate)),
       detail: `${convertedLeads} of ${leads.length} Surrey leads converted`,
-      color: '#d97706',
+      color: '#b45309',
     },
     {
       metric: 'Qualified Leads',
       value: Math.min(100, Math.max(0, qualifiedPipelineRate)),
       detail: `${qualifiedLeads} of ${leads.length} interested, quoted, or converted`,
-      color: '#0284c7',
+      color: '#0f766e',
     },
     {
       metric: 'Automation Health',
       value: Math.min(100, Math.max(0, automationSuccessRate)),
       detail: `${repliesReceived} neighbour replies · ${publishedCount} published`,
-      color: '#0f766e',
+      color: '#475569',
     },
   ];
 
@@ -129,7 +129,7 @@ export function PerformanceOverview({
   return (
     <section
       aria-label="Performance Overview"
-      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6"
+      className="bg-white dark:bg-[#111916] border border-stone-200/90 dark:border-slate-800 rounded-xl p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -142,11 +142,11 @@ export function PerformanceOverview({
         </div>
 
         {onNavigate && (
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-4">
             <button
               type="button"
               onClick={() => onNavigate('leads')}
-              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white whitespace-nowrap"
+              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white whitespace-nowrap surface-transition"
             >
               <span>Lead Pipeline</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -154,7 +154,7 @@ export function PerformanceOverview({
             <button
               type="button"
               onClick={() => onNavigate(analyticsTarget)}
-              className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#144530] dark:text-emerald-400 hover:underline whitespace-nowrap"
             >
               <span>Full Analytics</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -164,12 +164,12 @@ export function PerformanceOverview({
       </div>
 
       {/* Single-elevation hairline KPI summary strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-slate-800 border-y border-slate-100 dark:border-slate-800 py-4 my-5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-stone-100 dark:divide-slate-800 border-y border-stone-100 dark:border-slate-800 py-4 my-5">
         <div className="pb-3 sm:pb-0 sm:pr-4">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Engagement Rate
           </div>
-          <div className="text-2xl font-semibold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-1">
+          <div className="text-2xl font-semibold font-mono tabular-nums text-[#14532d] dark:text-emerald-400 mt-1">
             {engagementRate.toFixed(1)}%
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -183,7 +183,7 @@ export function PerformanceOverview({
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Lead Conversion
           </div>
-          <div className="text-2xl font-semibold font-mono tabular-nums text-amber-600 dark:text-amber-400 mt-1">
+          <div className="text-2xl font-semibold font-mono tabular-nums text-amber-700 dark:text-amber-400 mt-1">
             {leadConversionRate.toFixed(1)}%
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -195,7 +195,7 @@ export function PerformanceOverview({
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Qualified Pipeline
           </div>
-          <div className="text-2xl font-semibold font-mono tabular-nums text-sky-700 dark:text-sky-400 mt-1">
+          <div className="text-2xl font-semibold font-mono tabular-nums text-teal-700 dark:text-teal-400 mt-1">
             {qualifiedPipelineRate.toFixed(1)}%
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -226,7 +226,7 @@ export function PerformanceOverview({
             <CartesianGrid
               strokeDasharray="3 3"
               vertical={false}
-              stroke="rgba(148, 163, 184, 0.25)"
+              stroke="rgba(148, 163, 184, 0.22)"
             />
             <XAxis
               dataKey="metric"
@@ -243,9 +243,9 @@ export function PerformanceOverview({
             />
             <Tooltip
               content={<PerformanceChartTooltip />}
-              cursor={{ fill: 'rgba(148, 163, 184, 0.12)' }}
+              cursor={{ fill: 'rgba(148, 163, 184, 0.1)' }}
             />
-            <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={56}>
+            <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={54}>
               {chartData.map((entry) => (
                 <Cell key={entry.metric} fill={entry.color} />
               ))}
