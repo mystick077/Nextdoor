@@ -3,7 +3,6 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
-import { createServer as createViteServer } from 'vite';
 import {
   analyseAndDraftReply,
   evaluateDiscussionAndDraftComment,
@@ -61,9 +60,6 @@ import type {
 } from './src/types.ts';
 
 dotenv.config();
-
-initDatabase();
-startScheduler();
 
 interface AuthedRequest extends Request {
   authUser?: TeamMember;
@@ -240,6 +236,9 @@ function getActiveProfileRow(): Record<string, unknown> | undefined {
 }
 
 async function startServer(): Promise<void> {
+  await initDatabase();
+  startScheduler();
+
   const app = express();
   app.use(express.json({ limit: '6mb' }));
 
@@ -3602,20 +3601,26 @@ async function startServer(): Promise<void> {
 
   // Vite or Static Serving
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
+    const assetsDir = path.resolve(process.cwd(), 'src', 'assets', 'images');
+    app.use('/src/assets/images', express.static(assetsDir));
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
+    app.use('/api', (_req, res) => {
+      res.status(404).json({ error: 'API endpoint not found.' });
+    });
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
 
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Surrey OAK Landscapes Automation server listening on http://0.0.0.0:${PORT}`);
   });

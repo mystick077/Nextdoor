@@ -1,7 +1,9 @@
-import Database from 'better-sqlite3';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
+import initSqlJs from 'sql.js';
+import type { BindParams, Database as SqlJsDatabase, SqlValue } from 'sql.js';
 import type {
   AutomationGlobalSettings,
   AutomationLogItem,
@@ -24,15 +26,189 @@ import type {
   TeamRole,
 } from '../src/types.ts';
 
+const require = createRequire(import.meta.url);
 const dataDir = path.resolve(process.cwd(), 'data');
 if (!fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
 }
 
 const dbPath = path.join(dataDir, 'nextdoor_automation.db');
-export const db = new Database(dbPath);
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+let rawSqlDb: SqlJsDatabase | null = null;
+let transactionDepth = 0;
+let dirtyInTransaction = false;
+
+function getRawDb(): SqlJsDatabase {
+  if (!rawSqlDb) {
+    throw new Error('Database has not been initialised yet. Call await initDatabase() before querying.');
+  }
+  return rawSqlDb;
+}
+
+function persistDatabase(): void {
+  if (!rawSqlDb) return;
+  if (!fs.existsSync(dataDir)) {
+    fs.mkdirSync(dataDir, { recursive: true });
+  }
+  const exported = rawSqlDb.export();
+  const tempPath = `${dbPath}.tmp`;
+  fs.writeFileSync(tempPath, Buffer.from(exported));
+  fs.renameSync(tempPath, dbPath);
+}
+
+function normalizeSqlValue(value: unknown): SqlValue {
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'boolean') return value ? 1 : 0;
+  if (typeof value === 'number' || typeof value === 'string' || value instanceof Uint8Array) {
+    return value;
+  }
+  return String(value);
+}
+
+function normalizeBindParams(args: unknown[]): BindParams | undefined {
+  if (args.length === 0) return undefined;
+  if (
+    args.length === 1 &&
+    args[0] !== null &&
+    typeof args[0] === 'object' &&
+    !Array.isArray(args[0]) &&
+    !(args[0] instanceof Uint8Array)
+  ) {
+    const obj: Record<string, SqlValue> = {};
+    for (const [key, val] of Object.entries(args[0] as Record<string, unknown>)) {
+      obj[key] = normalizeSqlValue(val);
+    }
+    return obj;
+  }
+  return args.map(normalizeSqlValue);
+}
+
+export const db = {
+  pragma(directive: string): Array<Record<string, unknown>> {
+    const clean = directive.trim();
+    if (/^journal_mode\s*=\s*wal$/i.test(clean)) {
+      return [{ journal_mode: 'memory' }];
+    }
+    const database = getRawDb();
+    const results = database.exec(`PRAGMA ${clean};`);
+    if (results.length === 0) return [];
+    const { columns, values } = results[0];
+    return values.map((row) => {
+      const obj: Record<string, unknown> = {};
+      columns.forEach((col, i) => {
+        obj[col] = row[i];
+      });
+      return obj;
+    });
+  },
+  exec(sql: string): void {
+    const database = getRawDb();
+    database.exec(sql);
+    if (/\b(INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|REPLACE|VACUUM)\b/i.test(sql)) {
+      if (transactionDepth === 0) {
+        persistDatabase();
+      } else {
+        dirtyInTransaction = true;
+      }
+    }
+  },
+  prepare(sql: string) {
+    return {
+      run(...args: unknown[]): { changes: number; lastInsertRowid: number } {
+        const database = getRawDb();
+        const stmt = database.prepare(sql);
+        try {
+          const bound = normalizeBindParams(args);
+          if (bound !== undefined) {
+            stmt.bind(bound);
+          }
+          stmt.step();
+        } finally {
+          stmt.free();
+        }
+        const changes = database.getRowsModified();
+        if (transactionDepth === 0) {
+          persistDatabase();
+        } else {
+          dirtyInTransaction = true;
+        }
+        return { changes, lastInsertRowid: 0 };
+      },
+      get(...args: unknown[]): Record<string, unknown> | undefined {
+        const database = getRawDb();
+        const stmt = database.prepare(sql);
+        try {
+          const bound = normalizeBindParams(args);
+          if (bound !== undefined) {
+            stmt.bind(bound);
+          }
+          if (!stmt.step()) {
+            return undefined;
+          }
+          return stmt.getAsObject() as Record<string, unknown>;
+        } finally {
+          stmt.free();
+        }
+      },
+      all(...args: unknown[]): Array<Record<string, unknown>> {
+        const database = getRawDb();
+        const stmt = database.prepare(sql);
+        try {
+          const bound = normalizeBindParams(args);
+          if (bound !== undefined) {
+            stmt.bind(bound);
+          }
+          const rows: Array<Record<string, unknown>> = [];
+          while (stmt.step()) {
+            rows.push(stmt.getAsObject() as Record<string, unknown>);
+          }
+          return rows;
+        } finally {
+          stmt.free();
+        }
+      },
+    };
+  },
+  transaction<TArgs extends unknown[], TResult>(fn: (...args: TArgs) => TResult): (...args: TArgs) => TResult {
+    return (...args: TArgs): TResult => {
+      const database = getRawDb();
+      transactionDepth += 1;
+      const depth = transactionDepth;
+      if (depth === 1) {
+        dirtyInTransaction = false;
+        database.exec('BEGIN TRANSACTION;');
+      } else {
+        database.exec(`SAVEPOINT sp_${depth};`);
+      }
+      try {
+        const result = fn(...args);
+        if (depth === 1) {
+          database.exec('COMMIT;');
+          if (dirtyInTransaction) {
+            persistDatabase();
+            dirtyInTransaction = false;
+          }
+        } else {
+          database.exec(`RELEASE SAVEPOINT sp_${depth};`);
+        }
+        return result;
+      } catch (err) {
+        try {
+          if (depth === 1) {
+            database.exec('ROLLBACK;');
+            dirtyInTransaction = false;
+          } else {
+            database.exec(`ROLLBACK TO SAVEPOINT sp_${depth};`);
+          }
+        } catch {
+          // Ignore rollback error
+        }
+        throw err;
+      } finally {
+        transactionDepth -= 1;
+      }
+    };
+  },
+};
 
 export const ROLE_PERMISSION_PRESETS: Record<TeamRole, RolePermissions> = {
   'Super Administrator': {
@@ -117,7 +293,20 @@ export function computeContentHash(text: string): string {
   return crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 16);
 }
 
-export function initDatabase(): void {
+export async function initDatabase(): Promise<void> {
+  if (!rawSqlDb) {
+    const wasmPath = require.resolve('sql.js/dist/sql-wasm.wasm');
+    const wasmBuf = fs.readFileSync(wasmPath);
+    const wasmBinary = wasmBuf.buffer.slice(wasmBuf.byteOffset, wasmBuf.byteOffset + wasmBuf.byteLength) as ArrayBuffer;
+    const initFn = typeof initSqlJs === 'function'
+      ? initSqlJs
+      : (initSqlJs as unknown as { default: typeof initSqlJs }).default;
+    const SQL = await initFn({ wasmBinary });
+    const existingBytes = fs.existsSync(dbPath) ? fs.readFileSync(dbPath) : null;
+    rawSqlDb = existingBytes && existingBytes.length > 0 ? new SQL.Database(existingBytes) : new SQL.Database();
+    db.pragma('foreign_keys = ON');
+  }
+
   db.exec(`
     CREATE TABLE IF NOT EXISTS team_members (
       id TEXT PRIMARY KEY,
@@ -493,6 +682,7 @@ export function initDatabase(): void {
   seedInitialData();
   ensureSuperAdminAccount();
   ensureSurreyOakWorkspace();
+  persistDatabase();
 }
 
 function ensureSuperAdminAccount(): void {
