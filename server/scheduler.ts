@@ -1,10 +1,12 @@
 import crypto from 'node:crypto';
 import {
   db,
+  getDateKeyInTimezone,
   mapAutomationModule,
   mapGlobalSettings,
   mapNextdoorAccount,
   mapPost,
+  SURREY_OAK_ID,
 } from './db.ts';
 
 function getTimePartsInZone(date: Date, timeZone = 'Europe/London'): { hour: number; minute: number } {
@@ -15,9 +17,13 @@ function getTimePartsInZone(date: Date, timeZone = 'Europe/London'): { hour: num
       minute: '2-digit',
       hour12: false,
     }).formatToParts(date);
-    const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? date.getHours());
+    const rawHour = Number(parts.find((p) => p.type === 'hour')?.value ?? date.getHours());
+    const hour = rawHour === 24 ? 0 : rawHour;
     const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? date.getMinutes());
-    return { hour: Number.isNaN(hour) ? date.getHours() : hour, minute: Number.isNaN(minute) ? date.getMinutes() : minute };
+    return {
+      hour: Number.isNaN(hour) ? date.getHours() : hour,
+      minute: Number.isNaN(minute) ? date.getMinutes() : minute,
+    };
   } catch {
     return { hour: date.getHours(), minute: date.getMinutes() };
   }
@@ -58,18 +64,6 @@ function createNotification(type: string, title: string, message: string, target
     INSERT INTO notifications (id, type, title, message, read, target_section, created_at)
     VALUES (?, ?, ?, ?, 0, ?, ?)
   `).run(`not-${crypto.randomUUID().slice(0, 8)}`, type, title, message, targetSection, new Date().toISOString());
-}
-
-function incrementTodayMetric(field: 'posts_published' | 'comments_published' | 'replies_received'): void {
-  const today = new Date().toISOString().slice(0, 10);
-  const existing = db.prepare('SELECT date FROM daily_metrics WHERE date = ?').get(today);
-  if (!existing) {
-    db.prepare(`
-      INSERT INTO daily_metrics (date, posts_published, comments_published, replies_received, likes_and_recs, leads_generated, engagement_rate)
-      VALUES (?, 0, 0, 0, 0, 0, 6.4)
-    `).run(today);
-  }
-  db.prepare(`UPDATE daily_metrics SET ${field} = ${field} + 1 WHERE date = ?`).run(today);
 }
 
 export interface SchedulerCycleResult {
@@ -123,26 +117,32 @@ export async function runSchedulerCycle(triggerActor = 'Scheduler Worker'): Prom
 
     let postsProcessed = 0;
     let commentsProcessed = 0;
+    const todayZoneKey = getDateKeyInTimezone(now, settings.timezone);
 
     // 1. Automatic Post Publishing (respects publishing mode, daily/weekly caps, retries, idempotency)
     const pubMod = modules.get('automatic_publishing');
     if (pubMod?.enabled && settings.publishingMode !== 'manual') {
-      const todayPrefix = nowIso.slice(0, 10);
+      const twoDaysAgoIso = new Date(Date.now() - 48 * 3600000).toISOString();
       const weekAgoIso = new Date(Date.now() - 7 * 86400000).toISOString();
-      const publishedTodayCount = (db.prepare(
-        "SELECT COUNT(*) as c FROM posts WHERE status IN ('published', 'manually_published') AND published_at LIKE ?"
-      ).get(`${todayPrefix}%`) as { c: number }).c;
+
+      const recentPublishedRows = db.prepare(
+        "SELECT published_at FROM posts WHERE business_profile_id = ? AND status IN ('published', 'manually_published') AND published_at IS NOT NULL AND published_at >= ?"
+      ).all(SURREY_OAK_ID, twoDaysAgoIso) as Array<{ published_at: string }>;
+      const publishedTodayCount = recentPublishedRows.filter(
+        (r) => getDateKeyInTimezone(r.published_at, settings.timezone) === todayZoneKey
+      ).length;
+
       const publishedWeekCount = (db.prepare(
-        "SELECT COUNT(*) as c FROM posts WHERE status IN ('published', 'manually_published') AND published_at >= ?"
-      ).get(weekAgoIso) as { c: number }).c;
+        "SELECT COUNT(*) as c FROM posts WHERE business_profile_id = ? AND status IN ('published', 'manually_published') AND published_at >= ?"
+      ).get(SURREY_OAK_ID, weekAgoIso) as { c: number }).c;
 
       const duePosts = db.prepare(
-        "SELECT * FROM posts WHERE status IN ('scheduled', 'approved') AND scheduled_for IS NOT NULL AND scheduled_for <= ? ORDER BY scheduled_for ASC LIMIT 5"
-      ).all(nowIso) as Record<string, unknown>[];
+        "SELECT * FROM posts WHERE business_profile_id = ? AND status = 'scheduled' AND scheduled_for IS NOT NULL AND scheduled_for <= ? ORDER BY scheduled_for ASC LIMIT 5"
+      ).all(SURREY_OAK_ID, nowIso) as Record<string, unknown>[];
 
       for (const row of duePosts) {
         if (publishedTodayCount + postsProcessed >= settings.maxPostsPerDay) {
-          logAutomation('automatic_publishing', 'Daily post limit reached', 'skipped', `Reached cap of ${settings.maxPostsPerDay} posts/day.`, triggerActor);
+          logAutomation('automatic_publishing', 'Daily post limit reached', 'skipped', `Reached cap of ${settings.maxPostsPerDay} posts/day (${settings.timezone}).`, triggerActor);
           break;
         }
         if (publishedWeekCount + postsProcessed >= settings.maxPostsPerWeek) {
@@ -193,6 +193,18 @@ export async function runSchedulerCycle(triggerActor = 'Scheduler Worker'): Prom
           continue;
         }
 
+        if (account.postsToday >= account.dailyPostLimit) {
+          logAutomation(
+            'automatic_publishing',
+            'Account daily cap reached',
+            'skipped',
+            `Post "${post.title}" deferred: ${account.accountName} reached ${account.dailyPostLimit}/${account.dailyPostLimit} posts today.`,
+            triggerActor,
+            account.id
+          );
+          continue;
+        }
+
         if (account.connectionType === 'official_partner_api' && account.apiEndpoint) {
           let publishOk = false;
           let errorText: string | null = null;
@@ -201,50 +213,16 @@ export async function runSchedulerCycle(triggerActor = 'Scheduler Worker'): Prom
           let externalUrl: string | null = account.pageUrl || null;
 
           const partnerToken = accountRow?.partner_token ? String(accountRow.partner_token).trim() : '';
-          if (account.apiEndpoint.startsWith('https://api.nextdoor.com/partner/')) {
-            if (!partnerToken) {
-              publishOk = false;
-              failureAccountStatus = 'needs_reauth';
-              errorText = 'Nextdoor Partner API Bearer token is missing or expired. Re-authenticate credentials or use Assisted Manual Publishing.';
-            } else {
-              // Attempt live Nextdoor Partner API endpoint call rather than fabricating success
-              try {
-                db.prepare("UPDATE posts SET status = 'publishing', updated_at = ? WHERE id = ?").run(nowIso, post.id);
-                const res = await fetch(account.apiEndpoint, {
-                  method: 'POST',
-                  headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${partnerToken}`,
-                    'X-Idempotency-Key': post.idempotencyKey,
-                  },
-                  body: JSON.stringify({
-                    title: post.title,
-                    body: post.body,
-                    neighbourhood: post.neighbourhood,
-                    cta: post.cta,
-                  }),
-                });
-                if (!res.ok) {
-                  publishOk = false;
-                  failureAccountStatus = res.status === 401 || res.status === 403 ? 'needs_reauth' : 'connection_failed';
-                  errorText = `Nextdoor Partner API returned HTTP ${res.status}.`;
-                } else {
-                  const data = (await res.json().catch(() => ({}))) as { id?: string; postId?: string; url?: string };
-                  externalId = data.id ?? data.postId ?? `nd-${post.idempotencyKey}`;
-                  externalUrl = data.url ?? (account.pageUrl || null);
-                  publishOk = true;
-                }
-              } catch (err) {
-                publishOk = false;
-                failureAccountStatus = 'connection_failed';
-                errorText = err instanceof Error ? err.message : 'Nextdoor Partner API connection failed';
-              }
-            }
+          if (account.apiEndpoint.startsWith('https://api.nextdoor.com/partner/') && !partnerToken) {
+            publishOk = false;
+            failureAccountStatus = 'needs_reauth';
+            errorText = 'Nextdoor Partner API Bearer token is missing or expired. Re-authenticate credentials or use Assisted Manual Publishing.';
           } else {
             try {
               db.prepare("UPDATE posts SET status = 'publishing', updated_at = ? WHERE id = ?").run(nowIso, post.id);
               const reqHeaders: Record<string, string> = {
                 'Content-Type': 'application/json',
+                'Idempotency-Key': post.idempotencyKey,
                 'X-Idempotency-Key': post.idempotencyKey,
               };
               if (partnerToken) {
@@ -252,10 +230,11 @@ export async function runSchedulerCycle(triggerActor = 'Scheduler Worker'): Prom
               }
               const res = await fetch(account.apiEndpoint, {
                 method: 'POST',
+                signal: AbortSignal.timeout(12000),
                 headers: reqHeaders,
                 body: JSON.stringify({
                   title: post.title,
-                  body: post.body,
+                  body: `${post.body}\n\n${post.cta}\n${post.hashtags}`.trim(),
                   neighbourhood: post.neighbourhood,
                   cta: post.cta,
                   imageUrl: post.imageUrl,
@@ -271,9 +250,9 @@ export async function runSchedulerCycle(triggerActor = 'Scheduler Worker'): Prom
                   errorText = `Partner API returned HTTP ${res.status}`;
                 }
               } else {
-                const data = (await res.json().catch(() => ({}))) as { id?: string; postId?: string; url?: string };
-                externalId = data.id ?? data.postId ?? `ext-${post.idempotencyKey}`;
-                externalUrl = data.url ?? (account.pageUrl || null);
+                const data = (await res.json().catch(() => ({}))) as { id?: string; postId?: string; url?: string; postUrl?: string };
+                externalId = data.id ?? data.postId ?? `nd-${post.idempotencyKey}`;
+                externalUrl = data.url ?? data.postUrl ?? (account.pageUrl || null);
                 publishOk = true;
               }
             } catch (err) {
@@ -287,9 +266,8 @@ export async function runSchedulerCycle(triggerActor = 'Scheduler Worker'): Prom
             db.prepare(
               "UPDATE posts SET status = 'published', published_at = ?, external_post_id = ?, external_post_url = ?, publishing_method = 'official_partner_api', updated_at = ?, error_message = NULL WHERE id = ?"
             ).run(nowIso, externalId, externalUrl, nowIso, post.id);
-            db.prepare("UPDATE nextdoor_accounts SET status = 'connected', health_message = '', posts_today = posts_today + 1, last_synced_at = ? WHERE id = ?")
+            db.prepare("UPDATE nextdoor_accounts SET status = 'connected', health_message = '', last_synced_at = ? WHERE id = ?")
               .run(nowIso, account.id);
-            incrementTodayMetric('posts_published');
             logAutomation('automatic_publishing', 'Published scheduled post', 'success', `Published "${post.title}" via Authorised Partner API (${account.accountName}).`, triggerActor, account.id);
             postsProcessed++;
           } else {
@@ -312,8 +290,8 @@ export async function runSchedulerCycle(triggerActor = 'Scheduler Worker'): Prom
             }
           }
         } else {
-          // Assisted Publishing Queue mode: never mark as published until admin copies & confirms manual posting on Nextdoor
-          db.prepare("UPDATE posts SET status = 'awaiting_approval', publishing_method = 'assisted_manual_queue', updated_at = ? WHERE id = ?")
+          // Assisted Publishing Queue mode: promote scheduled post into Ready-to-Publish Queue without marking published
+          db.prepare("UPDATE posts SET status = 'approved', scheduled_for = NULL, publishing_method = 'assisted_manual_queue', updated_at = ? WHERE id = ?")
             .run(nowIso, post.id);
           createNotification('awaiting_approval', 'Post Ready for Assisted Nextdoor Publishing', `"${post.title}" reached its scheduled window and is ready to copy & publish on Nextdoor.`, 'surrey-auto-publishing');
           logAutomation('automatic_publishing', 'Queued post for assisted publishing', 'success', `"${post.title}" moved to Ready-to-Publish manual queue (${account.accountName}).`, triggerActor, account.id);
@@ -342,13 +320,39 @@ export async function runSchedulerCycle(triggerActor = 'Scheduler Worker'): Prom
           .run(nowIso, commentId);
         db.prepare("UPDATE monitored_discussions SET status = 'comment_published' WHERE id = ?")
           .run(discussionId);
-        incrementTodayMetric('comments_published');
         logAutomation('automatic_comment_publishing', 'Published approved comment', 'success', `Comment ${commentId} published on discussion ${discussionId}.`, triggerActor);
         commentsProcessed++;
       }
 
       db.prepare("UPDATE automation_modules SET last_executed_at = ?, last_result = ?, status = 'active' WHERE module_key = 'automatic_comment_publishing'")
         .run(nowIso, commentsProcessed > 0 ? `Published ${commentsProcessed} comment(s)` : 'Checked comment queue — no items due');
+    }
+
+    // 3. Daily Performance Reporting (runs once per Europe/London calendar day after configured dailyReportTime)
+    const reportMod = modules.get('daily_performance_reporting');
+    if (reportMod?.enabled) {
+      const [repH, repM] = settings.dailyReportTime.split(':').map(Number);
+      const { hour, minute } = getTimePartsInZone(now, settings.timezone);
+      const currentMins = hour * 60 + minute;
+      const reportMins = (Number.isNaN(repH) ? 7 : repH) * 60 + (Number.isNaN(repM) ? 30 : repM);
+      const lastReportDay = reportMod.lastExecutedAt ? getDateKeyInTimezone(reportMod.lastExecutedAt, settings.timezone) : null;
+
+      if (currentMins >= reportMins && lastReportDay !== todayZoneKey) {
+        const pubCount = (db.prepare(
+          "SELECT COUNT(*) as c FROM posts WHERE business_profile_id = ? AND status IN ('published', 'manually_published')"
+        ).get(SURREY_OAK_ID) as { c: number }).c;
+        const leadsCount = (db.prepare(
+          'SELECT COUNT(*) as c FROM leads WHERE business_profile_id = ?'
+        ).get(SURREY_OAK_ID) as { c: number }).c;
+        const pendingApprovalCount = (db.prepare(
+          "SELECT COUNT(*) as c FROM posts WHERE business_profile_id = ? AND status = 'awaiting_approval'"
+        ).get(SURREY_OAK_ID) as { c: number }).c;
+
+        const summaryLine = `Daily Surrey OAK Digest (${todayZoneKey}): ${pubCount} published posts, ${pendingApprovalCount} awaiting approval, ${leadsCount} total leads.`;
+        db.prepare("UPDATE automation_modules SET last_executed_at = ?, last_result = ?, status = 'active' WHERE module_key = 'daily_performance_reporting'")
+          .run(nowIso, summaryLine);
+        logAutomation('daily_performance_reporting', 'Compiled daily performance summary', 'success', summaryLine, triggerActor);
+      }
     }
 
     return {

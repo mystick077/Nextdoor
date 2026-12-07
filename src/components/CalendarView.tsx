@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Calendar as CalendarIcon, PauseCircle, PlayCircle, Clock, Trash2, Edit3, RotateCcw } from 'lucide-react';
-import { apiFetch, formatBritishDateTime, formatPostStatusLabel } from '../lib/api';
+import { Calendar as CalendarIcon, PauseCircle, PlayCircle, Clock, Trash2, Edit3, RotateCcw, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { apiFetch, formatBritishDateTime, formatPostStatusLabel, toLocalDateKey, toLocalDatetimeInput } from '../lib/api';
 import type {
   AutomationGlobalSettings,
   CommentQueueItem,
@@ -36,10 +36,10 @@ export function CalendarView({
   onRefresh,
 }: CalendarViewProps) {
   const [viewMode, setViewMode] = useState<'daily' | 'weekly' | 'monthly'>('weekly');
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(() => toLocalDateKey(new Date()));
   const [reschedulePost, setReschedulePost] = useState<PostItem | null>(null);
   const [newScheduleTime, setNewScheduleTime] = useState('');
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const entries: CalendarEntry[] = [
     ...posts
@@ -72,12 +72,12 @@ export function CalendarView({
   const weekDays = Array.from({ length: 7 }, (_, idx) => {
     const d = new Date(baseDate);
     d.setDate(baseDate.getDate() - dayOfWeek + idx);
-    const iso = d.toISOString().slice(0, 10);
+    const iso = toLocalDateKey(d);
     return {
       iso,
       label: WEEKDAYS[idx],
       dayNum: d.getDate(),
-      items: entries.filter((e) => e.timestamp.slice(0, 10) === iso),
+      items: entries.filter((e) => toLocalDateKey(e.timestamp) === iso),
     };
   });
 
@@ -95,13 +95,13 @@ export function CalendarView({
       return {
         iso,
         dayNum,
-        items: entries.filter((e) => e.timestamp.slice(0, 10) === iso),
+        items: entries.filter((e) => toLocalDateKey(e.timestamp) === iso),
       };
     }),
   ];
 
   const filteredEntries = entries.filter((item) => {
-    const itemIso = item.timestamp.slice(0, 10);
+    const itemIso = toLocalDateKey(item.timestamp);
     if (viewMode === 'daily') {
       return itemIso === selectedDate;
     }
@@ -114,43 +114,66 @@ export function CalendarView({
 
   async function handleToggleGlobalPause() {
     if (!globalSettings) return;
-    await apiFetch('/api/automations/pause-all', {
-      method: 'POST',
-      body: JSON.stringify({ paused: !globalSettings.globalPaused }),
-    });
-    await onRefresh();
-    setFeedback(globalSettings.globalPaused ? 'Automation schedule resumed.' : 'All automated publishing paused.');
+    setFeedback(null);
+    try {
+      await apiFetch('/api/automations/pause-all', {
+        method: 'POST',
+        body: JSON.stringify({ paused: !globalSettings.globalPaused }),
+      });
+      await onRefresh();
+      setFeedback({
+        type: 'success',
+        message: globalSettings.globalPaused ? 'Automation schedule resumed.' : 'All automated publishing paused.',
+      });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Unable to update pause status.' });
+    }
   }
 
   async function handleUpdateScheduleConfig(patch: Partial<AutomationGlobalSettings>) {
-    await apiFetch('/api/automations/settings', {
-      method: 'PUT',
-      body: JSON.stringify(patch),
-    });
-    await onRefresh();
-    setFeedback('Posting cadence and quiet hours updated.');
+    setFeedback(null);
+    try {
+      await apiFetch('/api/automations/settings', {
+        method: 'PUT',
+        body: JSON.stringify(patch),
+      });
+      await onRefresh();
+      setFeedback({ type: 'success', message: 'Posting cadence and quiet hours updated.' });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Unable to save schedule config.' });
+    }
   }
 
   async function handleSaveReschedule(e: React.FormEvent) {
     e.preventDefault();
     if (!reschedulePost || !newScheduleTime) return;
-    await apiFetch(`/api/posts/${reschedulePost.id}`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        scheduledFor: new Date(newScheduleTime).toISOString(),
-        status: 'scheduled',
-      }),
-    });
-    setReschedulePost(null);
-    setNewScheduleTime('');
-    await onRefresh();
-    setFeedback('Post rescheduled.');
+    setFeedback(null);
+    try {
+      await apiFetch(`/api/posts/${reschedulePost.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          scheduledFor: new Date(newScheduleTime).toISOString(),
+          status: 'scheduled',
+        }),
+      });
+      setReschedulePost(null);
+      setNewScheduleTime('');
+      await onRefresh();
+      setFeedback({ type: 'success', message: 'Post rescheduled.' });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Unable to reschedule post.' });
+    }
   }
 
   async function handleDeleteDraft(id: string) {
-    await apiFetch(`/api/posts/${id}`, { method: 'DELETE' });
-    await onRefresh();
-    setFeedback('Post removed from calendar.');
+    setFeedback(null);
+    try {
+      await apiFetch(`/api/posts/${id}`, { method: 'DELETE' });
+      await onRefresh();
+      setFeedback({ type: 'success', message: 'Post removed from calendar.' });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Unable to delete post.' });
+    }
   }
 
   const unscheduledDrafts = posts.filter((p) => p.status === 'draft');
@@ -199,8 +222,19 @@ export function CalendarView({
       </div>
 
       {feedback && (
-        <div className="px-4 py-2.5 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 text-xs text-emerald-800 dark:text-emerald-300">
-          {feedback}
+        <div
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs ${
+            feedback.type === 'success'
+              ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300'
+              : 'border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 text-red-800 dark:text-red-300'
+          }`}
+        >
+          {feedback.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+          )}
+          <span>{feedback.message}</span>
         </div>
       )}
 
@@ -388,15 +422,23 @@ export function CalendarView({
                       {item.status === 'failed' && (
                         <button
                           onClick={async () => {
-                            await apiFetch(`/api/posts/${item.rawPost!.id}/approve`, {
-                              method: 'POST',
-                              body: JSON.stringify({
-                                targetStatus: 'scheduled',
-                                scheduledFor: new Date(Date.now() + 900000).toISOString(),
-                              }),
-                            });
-                            await onRefresh();
-                            setFeedback(`Re-queued "${item.title}" for retry.`);
+                            setFeedback(null);
+                            try {
+                              await apiFetch(`/api/posts/${item.rawPost!.id}/approve`, {
+                                method: 'POST',
+                                body: JSON.stringify({
+                                  targetStatus: 'scheduled',
+                                  scheduledFor: new Date(Date.now() + 900000).toISOString(),
+                                }),
+                              });
+                              await onRefresh();
+                              setFeedback({ type: 'success', message: `Re-queued "${item.title}" for retry.` });
+                            } catch (err) {
+                              setFeedback({
+                                type: 'error',
+                                message: err instanceof Error ? err.message : 'Unable to retry post.',
+                              });
+                            }
                           }}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300"
                         >
@@ -407,7 +449,7 @@ export function CalendarView({
                       <button
                         onClick={() => {
                           setReschedulePost(item.rawPost!);
-                          setNewScheduleTime(item.timestamp.slice(0, 16));
+                          setNewScheduleTime(toLocalDatetimeInput(item.timestamp));
                         }}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
                       >
@@ -447,7 +489,7 @@ export function CalendarView({
                       <button
                         onClick={() => {
                           setReschedulePost(d);
-                          setNewScheduleTime(new Date(Date.now() + 86400000).toISOString().slice(0, 16));
+                          setNewScheduleTime(toLocalDatetimeInput(new Date(Date.now() + 86400000).toISOString()));
                         }}
                         className="px-2.5 py-1 text-xs font-medium rounded-md bg-emerald-700 text-white"
                       >

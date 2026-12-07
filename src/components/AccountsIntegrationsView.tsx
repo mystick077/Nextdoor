@@ -340,27 +340,35 @@ export function AccountsIntegrationsView({
   }
 
   async function handleToggleAccountStatus(acc: NextdoorAccount) {
-    const requestedStatus =
-      acc.status === 'paused'
-        ? acc.connectionType === 'official_partner_api'
-          ? 'connected'
-          : 'assisted_mode'
-        : 'paused';
-    const updated = await apiFetch<NextdoorAccount>(`/api/nextdoor-accounts/${acc.id}`, {
-      method: 'PUT',
-      body: JSON.stringify({ status: requestedStatus }),
-    });
-    await onRefresh();
-    if (updated.status === 'needs_reauth' || updated.status === 'connection_failed') {
-      setFeedback({
-        type: 'error',
-        message: `${updated.accountName}: ${updated.healthMessage || 'Verification failed when resuming.'}`,
+    setBusyAccountId(acc.id);
+    setFeedback(null);
+    try {
+      const requestedStatus =
+        acc.status === 'paused'
+          ? acc.connectionType === 'official_partner_api'
+            ? 'connected'
+            : 'assisted_mode'
+          : 'paused';
+      const updated = await apiFetch<NextdoorAccount>(`/api/nextdoor-accounts/${acc.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ status: requestedStatus }),
       });
-    } else {
-      setFeedback({
-        type: 'success',
-        message: updated.status === 'paused' ? `Paused "${acc.accountName}".` : `Resumed "${acc.accountName}".`,
-      });
+      await onRefresh();
+      if (updated.status === 'needs_reauth' || updated.status === 'connection_failed') {
+        setFeedback({
+          type: 'error',
+          message: `${updated.accountName}: ${updated.healthMessage || 'Verification failed when resuming.'}`,
+        });
+      } else {
+        setFeedback({
+          type: 'success',
+          message: updated.status === 'paused' ? `Paused "${acc.accountName}".` : `Resumed "${acc.accountName}".`,
+        });
+      }
+    } catch (err) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Unable to update account status' });
+    } finally {
+      setBusyAccountId(null);
     }
   }
 

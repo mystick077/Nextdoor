@@ -127,6 +127,7 @@ export function initDatabase(): void {
       status TEXT NOT NULL DEFAULT 'active',
       password_hash TEXT,
       permissions_json TEXT NOT NULL,
+      avatar_url TEXT NOT NULL DEFAULT '',
       last_active_at TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
@@ -462,6 +463,12 @@ export function initDatabase(): void {
   }
   if (!globalColNames.has('max_promo_posts_per_day')) {
     db.exec('ALTER TABLE automation_global_settings ADD COLUMN max_promo_posts_per_day INTEGER NOT NULL DEFAULT 1');
+  }
+
+  const teamCols = db.prepare('PRAGMA table_info(team_members)').all() as Array<{ name: string }>;
+  const teamColNames = new Set(teamCols.map((c) => c.name));
+  if (!teamColNames.has('avatar_url')) {
+    db.exec("ALTER TABLE team_members ADD COLUMN avatar_url TEXT NOT NULL DEFAULT ''");
   }
 
   // Purge any non-Surrey-OAK businesses, legacy demo accounts, synthetic metrics, and seeded demo fixtures
@@ -856,6 +863,7 @@ export function mapTeamMember(row: Record<string, unknown>): TeamMember {
     role: row.role as TeamRole,
     status: row.status as TeamMember['status'],
     permissions: JSON.parse(String(row.permissions_json)) as RolePermissions,
+    avatarUrl: row.avatar_url ? String(row.avatar_url) : '',
     hasPassword: Boolean(row.password_hash),
     lastActiveAt: String(row.last_active_at),
     createdAt: String(row.created_at),
@@ -882,11 +890,41 @@ export function mapBusinessProfile(row: Record<string, unknown>): BusinessProfil
   };
 }
 
+export function getDateKeyInTimezone(input: Date | string = new Date(), timeZone = 'Europe/London'): string {
+  const d = typeof input === 'string' ? new Date(input) : input;
+  if (Number.isNaN(d.getTime())) {
+    return new Date().toISOString().slice(0, 10);
+  }
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(d);
+  } catch {
+    return d.toISOString().slice(0, 10);
+  }
+}
+
+export function getAccountPostsTodayCount(accountId: string, timeZone = 'Europe/London'): number {
+  if (!accountId) return 0;
+  const todayKey = getDateKeyInTimezone(new Date(), timeZone);
+  const cutoffIso = new Date(Date.now() - 48 * 3600000).toISOString();
+  const rows = db
+    .prepare(
+      "SELECT published_at FROM posts WHERE nextdoor_account_id = ? AND status IN ('published', 'manually_published') AND published_at IS NOT NULL AND published_at >= ?"
+    )
+    .all(accountId, cutoffIso) as Array<{ published_at: string }>;
+  return rows.filter((r) => getDateKeyInTimezone(r.published_at, timeZone) === todayKey).length;
+}
+
 export function mapNextdoorAccount(row: Record<string, unknown>): NextdoorAccount {
+  const id = String(row.id);
   const rawToken = row.partner_token ? String(row.partner_token) : '';
   const maskedToken = rawToken ? `••••${rawToken.slice(-4)}` : '';
   return {
-    id: String(row.id),
+    id,
     businessProfileId: String(row.business_profile_id),
     accountName: String(row.account_name),
     pageUrl: row.page_url ? String(row.page_url) : '',
@@ -897,7 +935,7 @@ export function mapNextdoorAccount(row: Record<string, unknown>): NextdoorAccoun
     status: row.status as NextdoorAccount['status'],
     healthMessage: row.health_message ? String(row.health_message) : '',
     dailyPostLimit: Number(row.daily_post_limit),
-    postsToday: Number(row.posts_today),
+    postsToday: getAccountPostsTodayCount(id),
     lastSyncedAt: String(row.last_synced_at),
     apiEndpoint: String(row.api_endpoint),
     hasPartnerToken: Boolean(rawToken),

@@ -32,7 +32,7 @@ export function AutomationSettingsView({
   onRefresh,
 }: AutomationSettingsViewProps) {
   const [runningCycle, setRunningCycle] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [configuringMod, setConfiguringMod] = useState<AutomationModule | null>(null);
   const [draftConfig, setDraftConfig] = useState<Record<string, string | number | boolean>>({});
   const [viewingLogsMod, setViewingLogsMod] = useState<AutomationModule | null>(null);
@@ -40,12 +40,20 @@ export function AutomationSettingsView({
   if (!globalSettings) return null;
 
   async function handlePauseAll() {
-    await apiFetch('/api/automations/pause-all', {
-      method: 'POST',
-      body: JSON.stringify({ paused: !globalSettings!.globalPaused }),
-    });
-    await onRefresh();
-    setFeedback(globalSettings!.globalPaused ? 'All automation modules resumed.' : 'PAUSE ALL AUTOMATIONS activated.');
+    setFeedback(null);
+    try {
+      await apiFetch('/api/automations/pause-all', {
+        method: 'POST',
+        body: JSON.stringify({ paused: !globalSettings!.globalPaused }),
+      });
+      await onRefresh();
+      setFeedback({
+        type: 'success',
+        message: globalSettings!.globalPaused ? 'All automation modules resumed.' : 'PAUSE ALL AUTOMATIONS activated.',
+      });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Unable to update pause state.' });
+    }
   }
 
   async function handleRunCycle() {
@@ -57,43 +65,66 @@ export function AutomationSettingsView({
         { method: 'POST' }
       );
       await onRefresh();
-      setFeedback(
-        res.skippedReason
+      setFeedback({
+        type: 'success',
+        message: res.skippedReason
           ? `Scheduler skipped: ${res.skippedReason}`
-          : `Scheduler cycle finished: ${res.postsProcessed} post(s) and ${res.commentsProcessed} comment(s) processed.`
-      );
+          : `Scheduler cycle finished: ${res.postsProcessed} post(s) and ${res.commentsProcessed} comment(s) processed.`,
+      });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Scheduler run failed.' });
     } finally {
       setRunningCycle(false);
     }
   }
 
   async function handleToggleModule(mod: AutomationModule) {
-    await apiFetch(`/api/automations/modules/${mod.key}`, {
-      method: 'PUT',
-      body: JSON.stringify({ enabled: !mod.enabled }),
-    });
-    await onRefresh();
+    setFeedback(null);
+    try {
+      await apiFetch(`/api/automations/modules/${mod.key}`, {
+        method: 'PUT',
+        body: JSON.stringify({ enabled: !mod.enabled }),
+      });
+      await onRefresh();
+      setFeedback({
+        type: 'success',
+        message: `${mod.name} ${mod.enabled ? 'disabled' : 'enabled'}.`,
+      });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Unable to toggle module.' });
+    }
   }
 
   async function handleSaveModuleConfig(e: React.FormEvent) {
     e.preventDefault();
     if (!configuringMod) return;
-    await apiFetch(`/api/automations/modules/${configuringMod.key}`, {
-      method: 'PUT',
-      body: JSON.stringify({ config: draftConfig }),
-    });
-    setConfiguringMod(null);
-    await onRefresh();
-    setFeedback(`Saved configuration for ${configuringMod.name}.`);
+    setFeedback(null);
+    try {
+      await apiFetch(`/api/automations/modules/${configuringMod.key}`, {
+        method: 'PUT',
+        body: JSON.stringify({ config: draftConfig }),
+      });
+      const modName = configuringMod.name;
+      setConfiguringMod(null);
+      await onRefresh();
+      setFeedback({ type: 'success', message: `Saved configuration for ${modName}.` });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Unable to save module configuration.' });
+    }
   }
 
   async function handleUpdateGlobal(patch: Partial<AutomationGlobalSettings>) {
-    await apiFetch('/api/automations/settings', {
-      method: 'PUT',
-      body: JSON.stringify(patch),
-    });
-    await onRefresh();
-    setFeedback('Global automation guardrails saved.');
+    setFeedback(null);
+    try {
+      await apiFetch('/api/automations/settings', {
+        method: 'PUT',
+        body: JSON.stringify(patch),
+      });
+      await onRefresh();
+      setFeedback({ type: 'success', message: 'Global automation guardrails saved.' });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Unable to save global settings.' });
+    }
   }
 
   const canManage = currentUser.permissions.canManageAutomations;
@@ -144,9 +175,19 @@ export function AutomationSettingsView({
       )}
 
       {feedback && (
-        <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 text-xs text-emerald-800 dark:text-emerald-300">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{feedback}</span>
+        <div
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs ${
+            feedback.type === 'success'
+              ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300'
+              : 'border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 text-red-800 dark:text-red-300'
+          }`}
+        >
+          {feedback.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+          )}
+          <span>{feedback.message}</span>
         </div>
       )}
 

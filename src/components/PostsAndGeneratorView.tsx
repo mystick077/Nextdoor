@@ -21,12 +21,14 @@ import {
   formatBritishDateTime,
   POST_CATEGORIES,
   SURREY_OAK_PROFILE_ID,
+  toLocalDatetimeInput,
 } from '../lib/api';
 import type {
   BusinessKnowledgeBase,
   BusinessProfile,
   ContentTone,
   NextdoorAccount,
+  PortfolioImageItem,
   PostCategory,
   PostItem,
   PublishStatus,
@@ -59,6 +61,7 @@ interface PostsAndGeneratorViewProps {
   accounts: NextdoorAccount[];
   activeProfile: BusinessProfile | null;
   knowledgeBase?: BusinessKnowledgeBase | null;
+  images?: PortfolioImageItem[];
   currentUser: TeamMember;
   onRefresh: () => Promise<void>;
   onOpenConnectNextdoor?: () => void;
@@ -67,6 +70,7 @@ interface PostsAndGeneratorViewProps {
 const STATUS_FILTERS: Array<{ key: 'all' | PublishStatus; label: string }> = [
   { key: 'all', label: 'All Posts' },
   { key: 'awaiting_approval', label: 'Awaiting Approval' },
+  { key: 'approved', label: 'Approved' },
   { key: 'scheduled', label: 'Scheduled' },
   { key: 'draft', label: 'Drafts' },
   { key: 'published', label: 'Published' },
@@ -74,8 +78,7 @@ const STATUS_FILTERS: Array<{ key: 'all' | PublishStatus; label: string }> = [
   { key: 'failed', label: 'Failed' },
 ];
 
-const GALLERY_IMAGES = [
-  { label: 'None', url: '' },
+const FALLBACK_GALLERY_IMAGES = [
   { label: 'Porcelain Patio Showcase', url: '/src/assets/images/surrey_oak_porcelain_patio_1796382778337.jpg' },
   { label: 'Garden Design Showcase', url: '/src/assets/images/surrey_oak_garden_design_1796382769506.jpg' },
   { label: 'Outdoor Living & Pergola', url: '/src/assets/images/surrey_oak_outdoor_living_1796382770125.jpg' },
@@ -88,10 +91,18 @@ export function PostsAndGeneratorView({
   accounts,
   activeProfile,
   knowledgeBase,
+  images = [],
   currentUser,
   onRefresh,
   onOpenConnectNextdoor,
 }: PostsAndGeneratorViewProps) {
+  const approvedLibraryOptions = images
+    .filter((img) => img.approved)
+    .map((img) => ({ label: `${img.title} (${img.category})`, url: img.imageUrl }));
+  const galleryImages = [
+    { label: 'None', url: '' },
+    ...(approvedLibraryOptions.length > 0 ? approvedLibraryOptions : FALLBACK_GALLERY_IMAGES),
+  ];
   const [statusFilter, setStatusFilter] = useState<'all' | PublishStatus>('all');
   const [originFilter, setOriginFilter] = useState<'all' | 'ai_generated' | 'manual'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -437,6 +448,8 @@ export function PostsAndGeneratorView({
         return <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">Published (Automated)</span>;
       case 'manually_published':
         return <span className="text-xs font-medium text-teal-700 dark:text-teal-400">Manually Published</span>;
+      case 'approved':
+        return <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">Approved (Queue)</span>;
       case 'scheduled':
         return <span className="text-xs font-medium text-sky-700 dark:text-sky-400">Scheduled</span>;
       case 'awaiting_approval':
@@ -602,8 +615,8 @@ export function PostsAndGeneratorView({
                 onChange={(e) => setSelectedImageUrl(e.target.value)}
                 className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
               >
-                {GALLERY_IMAGES.map((img) => (
-                  <option key={img.label} value={img.url}>{img.label}</option>
+                {galleryImages.map((img, i) => (
+                  <option key={`${img.url}-${i}`} value={img.url}>{img.label}</option>
                 ))}
               </select>
             </div>
@@ -1030,7 +1043,7 @@ export function PostsAndGeneratorView({
                                 </button>
                               )}
 
-                            {(post.status === 'awaiting_approval' || post.status === 'scheduled' || post.status === 'draft') &&
+                            {(post.status === 'approved' || post.status === 'awaiting_approval' || post.status === 'scheduled' || post.status === 'draft') &&
                               currentUser.permissions.canPublish && (
                                 <>
                                   {canAutoPublish && (
@@ -1245,6 +1258,7 @@ export function PostsAndGeneratorView({
                 >
                   <option value="draft">Draft</option>
                   <option value="awaiting_approval">Awaiting Approval</option>
+                  <option value="approved">Approved</option>
                   <option value="scheduled">Scheduled</option>
                   <option value="manually_published">Manually Published</option>
                 </select>
@@ -1253,7 +1267,7 @@ export function PostsAndGeneratorView({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Scheduled Date &amp; Time</label>
                 <input
                   type="datetime-local"
-                  value={editingPost.scheduledFor ? editingPost.scheduledFor.slice(0, 16) : ''}
+                  value={toLocalDatetimeInput(editingPost.scheduledFor)}
                   onChange={(e) =>
                     setEditingPost({
                       ...editingPost,

@@ -116,6 +116,15 @@ function isSafePortfolioImageUrl(rawUrl: string): boolean {
   return isSafeExternalHttpsUrl(trimmed);
 }
 
+function isSafeMemberAvatarUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return true;
+  if (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed) && trimmed.length <= 2_800_000) {
+    return true;
+  }
+  return isSafeExternalHttpsUrl(trimmed);
+}
+
 function extractReadableTextFromHtml(html: string): string {
   return html
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
@@ -379,6 +388,30 @@ async function startServer(): Promise<void> {
   // All routes below require authentication
   app.use('/api', requireAuth);
 
+  app.put('/api/auth/me/avatar', (req: AuthedRequest, res) => {
+    if (!req.authUser) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const { avatarUrl } = req.body as { avatarUrl?: string };
+    const cleanUrl = typeof avatarUrl === 'string' ? avatarUrl.trim() : '';
+    if (!isSafeMemberAvatarUrl(cleanUrl)) {
+      res.status(400).json({ error: 'Profile image must be an uploaded PNG/JPEG/WEBP photo under 2MB or a valid public HTTPS URL.' });
+      return;
+    }
+    db.prepare('UPDATE team_members SET avatar_url = ? WHERE id = ?').run(cleanUrl, req.authUser.id);
+    writeLog(
+      'team_management',
+      cleanUrl ? 'Updated profile photo' : 'Removed profile photo',
+      'success',
+      `${req.authUser.name} ${cleanUrl ? 'updated' : 'removed'} their profile photo.`,
+      req.authUser.name,
+      req.authUser.id
+    );
+    const updated = db.prepare('SELECT * FROM team_members WHERE id = ?').get(req.authUser.id) as Record<string, unknown>;
+    res.json(mapTeamMember(updated));
+  });
+
   // --- Dashboard Summary (Strictly Dynamic for Surrey OAK Landscapes) ---
   app.get('/api/dashboard/summary', (_req, res) => {
     const posts = (db.prepare('SELECT * FROM posts WHERE business_profile_id = ?').all(SURREY_OAK_ID) as Record<string, unknown>[]).map(mapPost);
@@ -540,25 +573,37 @@ async function startServer(): Promise<void> {
       return;
     }
 
+    const nextDescription = body.description ?? String(existing.description);
+    const nextServiceAreas = body.serviceAreas ?? JSON.parse(String(existing.service_areas_json));
+
     db.prepare(`
       UPDATE business_profiles
       SET name = ?, description = ?, category = ?, website = ?, phone = ?, email = ?, logo_url = ?, service_areas_json = ?, opening_hours = ?, services_json = ?, pricing_info = ?, social_links_json = ?, is_active = 1
       WHERE id = ?
     `).run(
       body.name ?? String(existing.name),
-      body.description ?? String(existing.description),
+      nextDescription,
       body.category ?? String(existing.category),
       body.website ?? String(existing.website),
       body.phone ?? String(existing.phone),
       body.email ?? String(existing.email),
       body.logoUrl ?? String(existing.logo_url),
-      JSON.stringify(body.serviceAreas ?? JSON.parse(String(existing.service_areas_json))),
+      JSON.stringify(nextServiceAreas),
       body.openingHours ?? String(existing.opening_hours),
       JSON.stringify(body.services ?? JSON.parse(String(existing.services_json))),
       body.pricingInfo ?? String(existing.pricing_info),
       JSON.stringify(body.socialLinks ?? JSON.parse(String(existing.social_links_json))),
       id
     );
+
+    if (body.description !== undefined) {
+      db.prepare('UPDATE business_knowledge_base SET overview = ?, updated_at = ? WHERE business_profile_id = ?')
+        .run(nextDescription, new Date().toISOString(), id);
+    }
+    if (body.serviceAreas !== undefined) {
+      db.prepare('UPDATE monitoring_configs SET target_cities_json = ?, service_areas_json = ? WHERE business_profile_id = ?')
+        .run(JSON.stringify(nextServiceAreas), JSON.stringify(nextServiceAreas), id);
+    }
 
     writeLog('business_profile', 'Updated Surrey OAK Landscapes profile', 'success', `Updated "${body.name ?? String(existing.name)}"`, req.authUser?.name ?? 'User');
     const updated = db.prepare('SELECT * FROM business_profiles WHERE id = ?').get(id) as Record<string, unknown>;
@@ -663,7 +708,7 @@ async function startServer(): Promise<void> {
       if (token) {
         headers['Authorization'] = `Bearer ${token}`;
       }
-      const probe = await fetch(endpoint, { method: 'HEAD', headers });
+      const probe = await fetch(endpoint, { method: 'HEAD', headers, signal: AbortSignal.timeout(10000) });
       const latency = Date.now() - start;
       if (probe.ok || probe.status === 405) {
         return {
@@ -1511,6 +1556,13 @@ async function startServer(): Promise<void> {
 
     const title = body.title ?? String(existing.title);
     const postBody = body.body ?? String(existing.body);
+    const nextHash = computeContentHash(`${title} ${postBody}`);
+    const duplicate = db.prepare('SELECT id, title FROM posts WHERE content_hash = ? AND id != ?').get(nextHash, id) as { id: string; title: string } | undefined;
+    if (duplicate) {
+      res.status(409).json({ error: `Duplicate content blocked: matches existing post "${duplicate.title}".` });
+      return;
+    }
+
     const nextCta = body.cta ?? String(existing.cta);
     const nextServiceCategory = body.serviceCategory ?? String(existing.service_category ?? '');
     const nextNeighbourhood = body.neighbourhood ?? String(existing.neighbourhood);
@@ -1985,7 +2037,7 @@ async function startServer(): Promise<void> {
         WHERE id = ?
       `).run(now, extId, extUrl, String(accountRow.id), now, id);
 
-      db.prepare('UPDATE nextdoor_accounts SET posts_today = posts_today + 1, last_synced_at = ? WHERE id = ?')
+      db.prepare('UPDATE nextdoor_accounts SET last_synced_at = ? WHERE id = ?')
         .run(now, String(accountRow.id));
 
       writeLog('automatic_publishing', 'Published via Nextdoor Partner API', 'success', `Published "${String(existing.title)}" (External ID: ${extId}).`, req.authUser?.name ?? 'User', id);
@@ -2589,6 +2641,10 @@ async function startServer(): Promise<void> {
         res.status(400).json({ error: 'Discussion title and content snippet are required.' });
         return;
       }
+      if (discussionUrl && !isSafeExternalHttpsUrl(discussionUrl.trim())) {
+        res.status(400).json({ error: 'Discussion URL must be a valid public HTTPS URL.' });
+        return;
+      }
 
       const profileRow = getActiveProfileRow();
       const configRow = db.prepare('SELECT * FROM monitoring_configs WHERE business_profile_id = ? LIMIT 1').get(SURREY_OAK_ID) as Record<string, unknown>;
@@ -2656,10 +2712,13 @@ async function startServer(): Promise<void> {
       const disc = mapDiscussion(discRow);
       const profileRow = getActiveProfileRow();
       const profile = mapBusinessProfile(profileRow!);
-      const recentRows = db.prepare('SELECT comment_text FROM comments_queue ORDER BY created_at DESC LIMIT 8').all() as Array<{ comment_text: string }>;
+      const kbRow = db.prepare('SELECT * FROM business_knowledge_base WHERE business_profile_id = ?').get(profile.id) as Record<string, unknown> | undefined;
+      const knowledgeBase = kbRow ? mapKnowledgeBase(kbRow) : null;
+      const recentRows = db.prepare('SELECT comment_text FROM comments_queue WHERE business_profile_id = ? ORDER BY created_at DESC LIMIT 8').all(profile.id) as Array<{ comment_text: string }>;
 
       const evaluation = await evaluateDiscussionAndDraftComment({
         profile,
+        knowledgeBase,
         discussionTitle: disc.title,
         discussionSnippet: disc.snippet,
         neighbourhood: disc.neighbourhood,
@@ -2709,6 +2768,18 @@ async function startServer(): Promise<void> {
       const { statusCode, message } = getGeminiErrorHttpStatus(error);
       res.status(statusCode).json({ error: message });
     }
+  });
+
+  app.post('/api/monitoring/:id/dismiss', requirePermission('canGenerateAI'), (req: AuthedRequest, res) => {
+    const { id } = req.params;
+    const existing = db.prepare('SELECT id, title FROM monitored_discussions WHERE id = ?').get(id) as { id: string; title: string } | undefined;
+    if (!existing) {
+      res.status(404).json({ error: 'Discussion not found.' });
+      return;
+    }
+    db.prepare("UPDATE monitored_discussions SET status = 'dismissed' WHERE id = ?").run(id);
+    writeLog('community_discussion_monitoring', 'Dismissed discussion', 'skipped', `Dismissed "${existing.title}" by ${req.authUser?.name ?? 'User'}.`, req.authUser?.name ?? 'User', id);
+    res.json({ ok: true });
   });
 
   // --- Comments Queue ---
@@ -2802,7 +2873,6 @@ async function startServer(): Promise<void> {
     if (publishImmediately) {
       db.prepare("UPDATE comments_queue SET status = 'published', published_at = ? WHERE id = ?").run(now, id);
       db.prepare("UPDATE monitored_discussions SET status = 'comment_published' WHERE id = ?").run(String(existing.discussion_id));
-      db.prepare('UPDATE daily_metrics SET comments_published = comments_published + 1 WHERE date = ?').run(now.slice(0, 10));
       writeLog('automatic_comment_publishing', 'Comment published', 'success', `Approved and published comment ${id}.`, req.authUser?.name ?? 'User');
     } else {
       const sched = new Date(Date.now() + 900000).toISOString();
@@ -2883,10 +2953,13 @@ async function startServer(): Promise<void> {
         : (db.prepare('SELECT * FROM posts LIMIT 1').get() as Record<string, unknown> | undefined);
       const profileRow = getActiveProfileRow();
       const profile = mapBusinessProfile(profileRow!);
+      const kbRow = db.prepare('SELECT * FROM business_knowledge_base WHERE business_profile_id = ?').get(profile.id) as Record<string, unknown> | undefined;
+      const knowledgeBase = kbRow ? mapKnowledgeBase(kbRow) : null;
       const postTitle = postRow ? String(postRow.title) : 'Local Business Post';
 
       const analysis = await analyseAndDraftReply({
         profile,
+        knowledgeBase,
         postTitle,
         authorName: authorName?.trim() || 'Local Resident',
         neighbourhood: neighbourhood?.trim() || 'Camberley',
@@ -3167,23 +3240,29 @@ async function startServer(): Promise<void> {
   });
 
   app.post('/api/team', requirePermission('canManageTeam'), (req: AuthedRequest, res) => {
-    const { name, email, role, password, permissions: customPermissions, status } = req.body as {
+    const { name, email, role, password, permissions: customPermissions, status, avatarUrl } = req.body as {
       name?: string;
       email?: string;
       role?: TeamRole;
       password?: string;
       permissions?: RolePermissions;
       status?: 'active' | 'invited';
+      avatarUrl?: string;
     };
 
     const cleanName = (name ?? '').trim();
     const cleanEmail = (email ?? '').trim().toLowerCase();
+    const cleanAvatar = typeof avatarUrl === 'string' ? avatarUrl.trim() : '';
     if (!cleanName || !cleanEmail || !role) {
       res.status(400).json({ error: 'Full name, email address, and role are required.' });
       return;
     }
     if (!EMAIL_REGEX.test(cleanEmail)) {
       res.status(400).json({ error: 'Please provide a valid email address.' });
+      return;
+    }
+    if (!isSafeMemberAvatarUrl(cleanAvatar)) {
+      res.status(400).json({ error: 'Profile image must be an uploaded PNG/JPEG/WEBP photo under 2MB or a valid public HTTPS URL.' });
       return;
     }
     if (!(role in ROLE_PERMISSION_PRESETS)) {
@@ -3213,9 +3292,9 @@ async function startServer(): Promise<void> {
     const initialStatus = status === 'invited' ? 'invited' : 'active';
 
     db.prepare(`
-      INSERT INTO team_members (id, name, email, role, status, password_hash, permissions_json, last_active_at, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, cleanName, cleanEmail, role, initialStatus, hashed, JSON.stringify(permissions), now, now);
+      INSERT INTO team_members (id, name, email, role, status, password_hash, permissions_json, avatar_url, last_active_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, cleanName, cleanEmail, role, initialStatus, hashed, JSON.stringify(permissions), cleanAvatar, now, now);
 
     writeLog(
       'team_management',
@@ -3237,13 +3316,14 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    const { name, email, role, status, permissions, password } = req.body as {
+    const { name, email, role, status, permissions, password, avatarUrl } = req.body as {
       name?: string;
       email?: string;
       role?: TeamRole;
       status?: 'active' | 'invited' | 'disabled';
       permissions?: RolePermissions;
       password?: string;
+      avatarUrl?: string;
     };
 
     const existingRole = existing.role as TeamRole;
@@ -3279,6 +3359,16 @@ async function startServer(): Promise<void> {
         res.status(409).json({ error: 'Another team member is already using this email address.' });
         return;
       }
+    }
+
+    let nextAvatar = existing.avatar_url ? String(existing.avatar_url) : '';
+    if (avatarUrl !== undefined) {
+      const cleanAvatar = typeof avatarUrl === 'string' ? avatarUrl.trim() : '';
+      if (!isSafeMemberAvatarUrl(cleanAvatar)) {
+        res.status(400).json({ error: 'Profile image must be an uploaded PNG/JPEG/WEBP photo under 2MB or a valid public HTTPS URL.' });
+        return;
+      }
+      nextAvatar = cleanAvatar;
     }
 
     const nextStatus = status ?? (String(existing.status) as 'active' | 'invited' | 'disabled');
@@ -3320,8 +3410,8 @@ async function startServer(): Promise<void> {
     }
 
     db.prepare(
-      'UPDATE team_members SET name = ?, email = ?, role = ?, status = ?, permissions_json = ?, password_hash = ? WHERE id = ?'
-    ).run(nextName, nextEmail, nextRole, nextStatus, JSON.stringify(nextPerms), nextHash, id);
+      'UPDATE team_members SET name = ?, email = ?, role = ?, status = ?, permissions_json = ?, avatar_url = ?, password_hash = ? WHERE id = ?'
+    ).run(nextName, nextEmail, nextRole, nextStatus, JSON.stringify(nextPerms), nextAvatar, nextHash, id);
 
     // Revoke active sessions if the account was disabled or its password changed
     if (nextStatus === 'disabled' || passwordChanged) {

@@ -31,6 +31,7 @@ import type {
   AutomationGlobalSettings,
   BusinessKnowledgeBase,
   BusinessProfile,
+  DashboardSummary,
   KnowledgeBaseArticle,
   KnowledgeBaseProject,
   KnowledgeBaseServiceGroup,
@@ -42,6 +43,7 @@ import type {
   SurreyOakServiceCategory,
   TeamMember,
 } from '../types';
+import { PerformanceOverview } from './PerformanceOverview';
 
 export type SurreyOakSectionKey =
   | 'overview'
@@ -54,6 +56,7 @@ interface SurreyOakMarketingViewProps {
   section: SurreyOakSectionKey;
   profile: BusinessProfile | null;
   knowledgeBase: BusinessKnowledgeBase | null;
+  summary?: DashboardSummary | null;
   accounts: NextdoorAccount[];
   posts: PostItem[];
   leads: LeadItem[];
@@ -126,6 +129,7 @@ export function SurreyOakMarketingView({
   section,
   profile,
   knowledgeBase,
+  summary = null,
   accounts,
   posts,
   leads,
@@ -452,28 +456,54 @@ export function SurreyOakMarketingView({
 
   async function handleOpenDiagnostics(accId: string) {
     setRunningAccountId(accId);
+    setErrorMsg(null);
     try {
       const report = await apiFetch<AccountDiagnosticReport>(`/api/nextdoor-accounts/${accId}/diagnostics`);
       setDiagnosticReport(report);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to load diagnostic logs.');
     } finally {
       setRunningAccountId(null);
     }
   }
 
   async function handleToggleAccountPause(acc: NextdoorAccount) {
-    await apiFetch(`/api/nextdoor-accounts/${acc.id}`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        status: acc.status === 'paused' ? 'connected' : 'paused',
-      }),
-    });
-    await onRefresh();
+    setRunningAccountId(acc.id);
+    setFeedback(null);
+    setErrorMsg(null);
+    try {
+      const updated = await apiFetch<NextdoorAccount>(`/api/nextdoor-accounts/${acc.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          status: acc.status === 'paused' ? 'connected' : 'paused',
+        }),
+      });
+      await onRefresh();
+      setFeedback(
+        updated.status === 'paused'
+          ? `Paused "${acc.accountName}".`
+          : `Resumed "${acc.accountName}".`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to update Nextdoor account status.');
+    } finally {
+      setRunningAccountId(null);
+    }
   }
 
   async function handleDisconnectAccount(acc: NextdoorAccount) {
-    await apiFetch(`/api/nextdoor-accounts/${acc.id}`, { method: 'DELETE' });
-    await onRefresh();
-    setFeedback(`Disconnected "${acc.accountName}".`);
+    setRunningAccountId(acc.id);
+    setFeedback(null);
+    setErrorMsg(null);
+    try {
+      await apiFetch(`/api/nextdoor-accounts/${acc.id}`, { method: 'DELETE' });
+      await onRefresh();
+      setFeedback(`Disconnected "${acc.accountName}".`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to disconnect Nextdoor account.');
+    } finally {
+      setRunningAccountId(null);
+    }
   }
 
   const feedbackBanner = (
@@ -615,6 +645,15 @@ export function SurreyOakMarketingView({
             </div>
           </div>
         </div>
+
+        {/* Performance Overview Summary + Recharts Bar Chart */}
+        <PerformanceOverview
+          summary={summary}
+          posts={surreyPosts}
+          leads={leads}
+          onNavigate={onNavigate}
+          analyticsTarget="surrey-analytics"
+        />
 
         {/* Operational Status Cards */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -1273,7 +1312,7 @@ export function SurreyOakMarketingView({
                 rel="noreferrer"
                 className="text-emerald-800 dark:text-lime-400 hover:underline font-medium"
               >
-                https://surreyoaklandscapes.co.uk/
+                {profile?.website || 'https://surreyoaklandscapes.co.uk/'}
               </a>
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400">
@@ -1292,19 +1331,19 @@ export function SurreyOakMarketingView({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 rounded-lg p-3">
               <div>
                 <span className="text-slate-400 block">Telephone</span>
-                <span className="font-mono text-slate-900 dark:text-white">07356 220249</span>
+                <span className="font-mono text-slate-900 dark:text-white">{profile?.phone || '07356 220249'}</span>
               </div>
               <div>
                 <span className="text-slate-400 block">Email</span>
-                <span className="text-slate-900 dark:text-white">info@surreyoaklandscapes.co.uk</span>
+                <span className="text-slate-900 dark:text-white">{profile?.email || 'info@surreyoaklandscapes.co.uk'}</span>
               </div>
               <div>
                 <span className="text-slate-400 block">Primary Market</span>
-                <span className="text-slate-900 dark:text-white">Surrey, United Kingdom</span>
+                <span className="text-slate-900 dark:text-white">{knowledgeBase?.primaryMarket || 'Surrey, United Kingdom'}</span>
               </div>
               <div>
                 <span className="text-slate-400 block">Language</span>
-                <span className="text-slate-900 dark:text-white">British English</span>
+                <span className="text-slate-900 dark:text-white">{knowledgeBase?.language || 'British English'}</span>
               </div>
             </div>
 

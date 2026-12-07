@@ -22,6 +22,7 @@ import {
   formatPostStatusLabel,
   SURREY_OAK_SERVICE_CATEGORIES,
   SURREY_OAK_VARIATION_TYPES,
+  toLocalDatetimeInput,
 } from '../lib/api';
 import type {
   AutomationGlobalSettings,
@@ -233,7 +234,7 @@ export function SurreyOakPublishingViews({
         unverifiedClaims: v.unverifiedClaims ?? [],
         matchedKbServices: v.matchedKbServices ?? [],
         selectedImageUrl: preselectedImage?.imageUrl ?? v.matchedImage?.imageUrl ?? approvedImages[0]?.imageUrl ?? '',
-        scheduledFor: new Date(Date.now() + 86400000).toISOString().slice(0, 16),
+        scheduledFor: toLocalDatetimeInput(new Date(Date.now() + 86400000).toISOString()),
         validationStale: false,
       }));
       setVariations(withDefaults);
@@ -553,6 +554,8 @@ export function SurreyOakPublishingViews({
           ? `Scheduler skipped: ${res.skippedReason}`
           : `Scheduler dispatched ${res.postsProcessed} scheduled post(s).`
       );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to run scheduled dispatch.');
     } finally {
       setRunningCycle(false);
     }
@@ -1436,7 +1439,7 @@ export function SurreyOakPublishingViews({
                           neighbourhood: post.neighbourhood,
                           serviceCategory: post.serviceCategory || 'Garden Design',
                           imageUrl: post.imageUrl,
-                          scheduledFor: post.scheduledFor ? post.scheduledFor.slice(0, 16) : '',
+                          scheduledFor: toLocalDatetimeInput(post.scheduledFor),
                         });
                       }}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"

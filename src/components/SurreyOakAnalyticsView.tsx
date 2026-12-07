@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { BarChart3, CheckCircle2, Download, Edit3 } from 'lucide-react';
-import { apiFetch, formatBritishDateTime } from '../lib/api';
+import { AlertTriangle, BarChart3, CheckCircle2, Download, Edit3 } from 'lucide-react';
+import { apiFetch, formatBritishDateTime, toLocalDateKey } from '../lib/api';
 import type { DashboardSummary, LeadItem, PostItem, TeamMember } from '../types';
 
 interface SurreyOakAnalyticsViewProps {
@@ -28,6 +28,7 @@ export function SurreyOakAnalyticsView({
     websiteClicksCount: 0,
   });
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const publishedPosts = posts.filter(
     (p) => p.status === 'published' || p.status === 'manually_published'
@@ -119,7 +120,7 @@ export function SurreyOakAnalyticsView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `surrey-oak-nextdoor-analytics-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `surrey-oak-nextdoor-analytics-${toLocalDateKey(new Date())}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -144,7 +145,7 @@ export function SurreyOakAnalyticsView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `surrey-oak-nextdoor-report-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `surrey-oak-nextdoor-report-${toLocalDateKey(new Date())}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -152,13 +153,19 @@ export function SurreyOakAnalyticsView({
   async function handleSaveVerifiedMetrics(e: React.FormEvent) {
     e.preventDefault();
     if (!editingMetricsPost) return;
-    await apiFetch(`/api/posts/${editingMetricsPost.id}/engagement`, {
-      method: 'POST',
-      body: JSON.stringify(metricsForm),
-    });
-    setEditingMetricsPost(null);
-    await onRefresh();
-    setFeedback('Saved verified Nextdoor engagement metrics.');
+    setFeedback(null);
+    setErrorMsg(null);
+    try {
+      await apiFetch(`/api/posts/${editingMetricsPost.id}/engagement`, {
+        method: 'POST',
+        body: JSON.stringify(metricsForm),
+      });
+      setEditingMetricsPost(null);
+      await onRefresh();
+      setFeedback('Saved verified Nextdoor engagement metrics.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to save verified engagement metrics.');
+    }
   }
 
   return (
@@ -197,6 +204,12 @@ export function SurreyOakAnalyticsView({
         <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 text-xs text-emerald-900 dark:text-emerald-200">
           <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700" />
           <span>{feedback}</span>
+        </div>
+      )}
+      {errorMsg && (
+        <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 text-xs text-red-800 dark:text-red-300">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{errorMsg}</span>
         </div>
       )}
 

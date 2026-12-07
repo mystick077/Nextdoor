@@ -16,6 +16,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { apiFetch, copyTextToClipboard, formatBritishDateTime, setAuthToken, TEAM_ROLES } from '../lib/api';
+import { AvatarPickerControl, MemberAvatar } from './MemberAvatar';
 import type { AutomationLogItem, RolePermissions, TeamMember, TeamRole } from '../types';
 
 interface TeamActivityViewProps {
@@ -130,6 +131,7 @@ export function TeamActivityView({
   const [createRole, setCreateRole] = useState<TeamRole>('Marketing Manager');
   const [createPermissions, setCreatePermissions] = useState<RolePermissions>({ ...ROLE_PRESETS['Marketing Manager'] });
   const [createPassword, setCreatePassword] = useState('');
+  const [createAvatarUrl, setCreateAvatarUrl] = useState('');
   const [showCreatePassword, setShowCreatePassword] = useState(false);
   const [creatingAccount, setCreatingAccount] = useState(false);
 
@@ -148,6 +150,7 @@ export function TeamActivityView({
   const [editEmail, setEditEmail] = useState('');
   const [editRole, setEditRole] = useState<TeamRole>('Marketing Manager');
   const [editStatus, setEditStatus] = useState<'active' | 'invited' | 'disabled'>('active');
+  const [editAvatarUrl, setEditAvatarUrl] = useState('');
   const [editPermissions, setEditPermissions] = useState<RolePermissions>({ ...ROLE_PRESETS['Marketing Manager'] });
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -167,6 +170,7 @@ export function TeamActivityView({
     setCreateRole('Marketing Manager');
     setCreatePermissions({ ...ROLE_PRESETS['Marketing Manager'] });
     setCreatePassword('');
+    setCreateAvatarUrl('');
     setShowCreatePassword(false);
     setShowCreateModal(true);
   }
@@ -183,6 +187,7 @@ export function TeamActivityView({
     setEditEmail(member.email);
     setEditRole(member.role);
     setEditStatus(member.status);
+    setEditAvatarUrl(member.avatarUrl ?? '');
     setEditPermissions({ ...member.permissions });
   }
 
@@ -203,6 +208,7 @@ export function TeamActivityView({
           email: createEmail.trim(),
           role: createRole,
           password: createPassword.trim(),
+          avatarUrl: createAvatarUrl.trim(),
           permissions: createPermissions,
         }),
       });
@@ -217,6 +223,7 @@ export function TeamActivityView({
       setCreateName('');
       setCreateEmail('');
       setCreatePassword('');
+      setCreateAvatarUrl('');
       await onRefresh();
       setFeedback({
         type: 'success',
@@ -242,6 +249,7 @@ export function TeamActivityView({
           email: editEmail.trim(),
           role: editRole,
           status: editStatus,
+          avatarUrl: editAvatarUrl.trim(),
           permissions: editPermissions,
         }),
       });
@@ -587,17 +595,22 @@ export function TeamActivityView({
                 return (
                   <tr key={m.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                     <td className="py-3 px-4">
-                      <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
-                        <span>{m.name}</span>
-                        {m.status === 'disabled' && <span className="text-[11px] font-medium text-red-600">(Disabled)</span>}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">{m.email}</div>
-                      <div className="text-[10px] mt-0.5">
-                        {m.hasPassword ? (
-                          <span className="text-emerald-700 dark:text-emerald-400">Login ready</span>
-                        ) : (
-                          <span className="text-amber-600 dark:text-amber-400">Password not set</span>
-                        )}
+                      <div className="flex items-center gap-3">
+                        <MemberAvatar name={m.name} avatarUrl={m.avatarUrl} sizeClass="w-8 h-8" textClass="text-xs" />
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                            <span>{m.name}</span>
+                            {m.status === 'disabled' && <span className="text-[11px] font-medium text-red-600">(Disabled)</span>}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">{m.email}</div>
+                          <div className="text-[10px] mt-0.5">
+                            {m.hasPassword ? (
+                              <span className="text-emerald-700 dark:text-emerald-400">Login ready</span>
+                            ) : (
+                              <span className="text-amber-600 dark:text-amber-400">Password not set</span>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td className="py-3 px-4">
@@ -758,9 +771,15 @@ export function TeamActivityView({
             <div>
               <h3 className="text-base font-semibold text-slate-900 dark:text-white">Edit Team Member Account</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Update profile details, role assignment, account status, and granular permissions.
+                Update profile photo, details, role assignment, account status, and granular permissions.
               </p>
             </div>
+            <AvatarPickerControl
+              name={editName || editingMember.name}
+              value={editAvatarUrl}
+              onChange={setEditAvatarUrl}
+              onError={(msg) => setFeedback(msg ? { type: 'error', message: msg } : null)}
+            />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Full Name</label>
@@ -872,6 +891,13 @@ export function TeamActivityView({
                 Create a workspace login account so another team member can sign in and help manage the system.
               </p>
             </div>
+
+            <AvatarPickerControl
+              name={createName || 'New Member'}
+              value={createAvatarUrl}
+              onChange={setCreateAvatarUrl}
+              onError={(msg) => setFeedback(msg ? { type: 'error', message: msg } : null)}
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>

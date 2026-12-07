@@ -329,6 +329,7 @@ export interface CommentEvaluationResult {
 
 export async function evaluateDiscussionAndDraftComment(params: {
   profile: BusinessProfile;
+  knowledgeBase?: BusinessKnowledgeBase | null;
   discussionTitle: string;
   discussionSnippet: string;
   neighbourhood: string;
@@ -338,16 +339,34 @@ export async function evaluateDiscussionAndDraftComment(params: {
 }): Promise<CommentEvaluationResult> {
   const ai = getClient();
 
+  const confirmedKbServices = params.knowledgeBase
+    ? params.knowledgeBase.serviceGroups
+        .filter((g) => g.confirmed)
+        .flatMap((g) => g.items.filter((i) => i.confirmed).map((i) => `${g.category}: ${i.name}`))
+    : [];
+  const unconfirmedKbServices = params.knowledgeBase
+    ? params.knowledgeBase.serviceGroups
+        .flatMap((g) => g.items.filter((i) => !g.confirmed || !i.confirmed).map((i) => i.name))
+    : [];
+  const servicesSummary =
+    confirmedKbServices.length > 0
+      ? confirmedKbServices.join('; ')
+      : params.profile.services.map((s) => `${s.name} (${s.priceRange})`).join('; ');
+
   const systemInstruction = `You are a careful, policy-compliant Nextdoor Community Engagement Assistant exclusively for ${params.profile.name}.
 Mandatory rules:
 1. NEVER pretend to be a regular neighbour or satisfied customer. Always identify the business honestly by name (${params.profile.name}).
 2. NEVER comment on sensitive, personal, lost-pet, crime, political, or unrelated discussions (set appropriateToComment: false and priority: "Not Relevant").
-3. NEVER invent fixed £ prices, promotional discounts, awards, or unverified claims. Invite residents to arrange an on-site consultation/survey via ${params.profile.website} or ${params.profile.phone}.
-4. Be genuinely helpful first in natural, refined British English, distinct from recent comments: ${params.recentComments.slice(0, 8).join(' | ') || 'None'}.`;
+3. Promote ONLY confirmed services from the Knowledge Base (${servicesSummary}). NEVER mention disabled or unconfirmed services (${unconfirmedKbServices.join(', ') || 'None'}).
+4. NEVER invent fixed £ prices, promotional discounts, awards, testimonials, or unverified claims. Invite residents to arrange an on-site consultation/survey via ${params.profile.website} or ${params.profile.phone}.
+5. Be genuinely helpful first in natural, refined British English, distinct from recent comments: ${params.recentComments.slice(0, 8).join(' | ') || 'None'}.`;
 
   const prompt = `Evaluate this local Nextdoor thread for ${params.profile.name} (${params.profile.category}, serving ${params.profile.serviceAreas.join(', ')}):
-Services: ${params.profile.services.map((s) => `${s.name} (${s.priceRange})`).join('; ')}
-Contact: ${params.profile.phone}, ${params.profile.email}
+Business Overview: ${params.knowledgeBase?.overview || params.profile.description}
+Confirmed Services ONLY: ${servicesSummary}
+Unconfirmed / Prohibited Services: ${unconfirmedKbServices.join(', ') || 'None'}
+Consultation Info: ${params.knowledgeBase?.consultationInfo || 'Free initial garden design & landscaping consultation by appointment.'}
+Contact: ${params.profile.phone}, ${params.profile.email}, ${params.profile.website}
 
 Thread Title: ${params.discussionTitle}
 Thread Content: ${params.discussionSnippet}
@@ -397,6 +416,7 @@ export interface ReplyAnalysisResult {
 
 export async function analyseAndDraftReply(params: {
   profile: BusinessProfile;
+  knowledgeBase?: BusinessKnowledgeBase | null;
   postTitle: string;
   authorName: string;
   neighbourhood: string;
@@ -404,15 +424,32 @@ export async function analyseAndDraftReply(params: {
 }): Promise<ReplyAnalysisResult> {
   const ai = getClient();
 
+  const confirmedKbServices = params.knowledgeBase
+    ? params.knowledgeBase.serviceGroups
+        .filter((g) => g.confirmed)
+        .flatMap((g) => g.items.filter((i) => i.confirmed).map((i) => `${g.category}: ${i.name}`))
+    : [];
+  const unconfirmedKbServices = params.knowledgeBase
+    ? params.knowledgeBase.serviceGroups
+        .flatMap((g) => g.items.filter((i) => !g.confirmed || !i.confirmed).map((i) => i.name))
+    : [];
+  const servicesSummary =
+    confirmedKbServices.length > 0
+      ? confirmedKbServices.join('; ')
+      : params.profile.services.map((s) => `${s.name}: ${s.priceRange}`).join('; ');
+
   const systemInstruction = `You are a dedicated customer reply assistant for ${params.profile.name} on Nextdoor.
 Write in warm, polite British English.
-Use ONLY the approved pricing and service information provided below—never invent fixed £ prices, discounts, awards, or unverified claims; guide pricing enquiries towards a site survey or consultation via ${params.profile.website} or ${params.profile.phone}.
+Promote ONLY confirmed services (${servicesSummary}) and NEVER mention unconfirmed services (${unconfirmedKbServices.join(', ') || 'None'}).
+Use ONLY the approved pricing and consultation information provided below—never invent fixed £ prices, discounts, awards, testimonials, or unverified claims; guide pricing enquiries towards a site survey or consultation via ${params.profile.website} or ${params.profile.phone}.
 If the comment expresses dissatisfaction, a complaint, or negative feedback, set shouldEscalate: true and draft an empathetic, calm acknowledgement inviting the person to contact management directly.`;
 
   const prompt = `Business: ${params.profile.name}
+Overview: ${params.knowledgeBase?.overview || params.profile.description}
+Consultation & Survey Info: ${params.knowledgeBase?.consultationInfo || params.profile.pricingInfo}
 Approved Pricing Info: ${params.profile.pricingInfo}
-Services: ${params.profile.services.map((s) => `${s.name}: ${s.priceRange}`).join('; ')}
-Contact: ${params.profile.phone}, ${params.profile.email}
+Confirmed Services: ${servicesSummary}
+Contact: ${params.profile.phone}, ${params.profile.email}, ${params.profile.website}
 
 Original Post Title: ${params.postTitle}
 Resident Comment (${params.authorName} in ${params.neighbourhood}): "${params.commentText}"`;

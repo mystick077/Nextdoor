@@ -8,6 +8,7 @@ import {
   RefreshCw,
   MessageSquarePlus,
   ExternalLink,
+  XCircle,
 } from 'lucide-react';
 import { apiFetch, COMMENT_CATEGORIES, formatBritishDateTime } from '../lib/api';
 import type {
@@ -49,6 +50,7 @@ export function MonitoringView({
   const [neighbourhood, setNeighbourhood] = useState(config?.neighbourhoods[0] ?? 'Camberley');
   const [postcode, setPostcode] = useState(config?.postcodes[0] ?? 'GU16 7ER');
   const [authorDisplay, setAuthorDisplay] = useState('');
+  const [discussionUrl, setDiscussionUrl] = useState('');
   const [scoring, setScoring] = useState(false);
 
   // Manual comment modal
@@ -91,6 +93,7 @@ export function MonitoringView({
         body: JSON.stringify({
           businessProfileId: activeProfile?.id ?? config?.businessProfileId,
           targetCities: parseCsv(citiesText),
+          serviceAreas: parseCsv(citiesText),
           neighbourhoods: parseCsv(neighbourhoodsText),
           postcodes: parseCsv(postcodesText),
           discussionKeywords: parseCsv(keywordsText),
@@ -137,17 +140,33 @@ export function MonitoringView({
           postcode,
           title,
           snippet,
+          discussionUrl: discussionUrl.trim() || undefined,
         }),
       });
       setTitle('');
       setSnippet('');
       setAuthorDisplay('');
+      setDiscussionUrl('');
       await onRefresh();
       setFeedback({ type: 'success', message: 'Discussion scored by AI against your service areas and keywords.' });
     } catch (err) {
       setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Scoring failed' });
     } finally {
       setScoring(false);
+    }
+  }
+
+  async function handleDismissDiscussion(discussionId: string) {
+    setBusyId(discussionId);
+    setFeedback(null);
+    try {
+      await apiFetch(`/api/monitoring/${discussionId}/dismiss`, { method: 'POST' });
+      await onRefresh();
+      setFeedback({ type: 'success', message: 'Discussion dismissed from active opportunities.' });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Unable to dismiss discussion.' });
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -356,7 +375,14 @@ export function MonitoringView({
             value={authorDisplay}
             onChange={(e) => setAuthorDisplay(e.target.value)}
             placeholder="Resident name (optional)"
-            className="sm:w-48 px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+            className="sm:w-44 px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+          />
+          <input
+            type="url"
+            value={discussionUrl}
+            onChange={(e) => setDiscussionUrl(e.target.value)}
+            placeholder="Nextdoor thread URL (optional)"
+            className="sm:w-56 px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
           />
           <input
             type="text"
@@ -467,6 +493,16 @@ export function MonitoringView({
 
                 {d.priority !== 'Not Relevant' && d.status !== 'dismissed' && currentUser.permissions.canGenerateAI && (
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleDismissDiscussion(d.id)}
+                      disabled={busyId === d.id}
+                      className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>Dismiss</span>
+                    </button>
+
                     <button
                       onClick={() => {
                         setManualDiscussion(d);

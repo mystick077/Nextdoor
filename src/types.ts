@@ -23,6 +23,7 @@ export interface TeamMember {
   role: TeamRole;
   status: 'active' | 'invited' | 'disabled';
   permissions: RolePermissions;
+  avatarUrl?: string;
   hasPassword?: boolean;
   lastActiveAt: string;
   createdAt: string;

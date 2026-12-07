@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, ExternalLink, Calendar, MessageSquare, Edit3, Trash2, CheckCircle2 } from 'lucide-react';
+import { Plus, ExternalLink, Calendar, MessageSquare, Edit3, Trash2, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { apiFetch, formatBritishDate, LEAD_STATUSES } from '../lib/api';
 import type { BusinessProfile, LeadItem, LeadStatus, TeamMember } from '../types';
 
@@ -19,7 +19,7 @@ export function LeadsView({ leads, teamMembers, activeProfile, currentUser, onRe
   const [noteText, setNoteText] = useState('');
   const [showNewModal, setShowNewModal] = useState(false);
   const [editingLead, setEditingLead] = useState<LeadItem | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const [newCustomer, setNewCustomer] = useState('');
   const [newService, setNewService] = useState('');
@@ -46,73 +46,101 @@ export function LeadsView({ leads, teamMembers, activeProfile, currentUser, onRe
   const activeLead = filtered.find((l) => l.id === selectedLead?.id) ?? filtered[0] ?? null;
 
   async function handleUpdateLead(id: string, patch: Partial<LeadItem>) {
-    await apiFetch(`/api/leads/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(patch),
-    });
-    await onRefresh();
+    setFeedback(null);
+    try {
+      await apiFetch(`/api/leads/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(patch),
+      });
+      await onRefresh();
+      setFeedback({ type: 'success', message: 'Lead updated.' });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Unable to update lead.' });
+    }
   }
 
   async function handleSaveEditLead(e: React.FormEvent) {
     e.preventDefault();
     if (!editingLead) return;
-    await apiFetch(`/api/leads/${editingLead.id}`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        customerName: editingLead.customerName,
-        requestedService: editingLead.requestedService,
-        location: editingLead.location,
-        contactInfo: editingLead.contactInfo,
-        priority: editingLead.priority,
-        enquiryDescription: editingLead.enquiryDescription,
-      }),
-    });
-    setEditingLead(null);
-    await onRefresh();
-    setFeedback('Lead details updated.');
+    setFeedback(null);
+    try {
+      await apiFetch(`/api/leads/${editingLead.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          customerName: editingLead.customerName,
+          requestedService: editingLead.requestedService,
+          location: editingLead.location,
+          contactInfo: editingLead.contactInfo,
+          priority: editingLead.priority,
+          enquiryDescription: editingLead.enquiryDescription,
+        }),
+      });
+      setEditingLead(null);
+      await onRefresh();
+      setFeedback({ type: 'success', message: 'Lead details updated.' });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Unable to save lead changes.' });
+    }
   }
 
   async function handleDeleteLead(lead: LeadItem) {
-    await apiFetch(`/api/leads/${lead.id}`, { method: 'DELETE' });
-    setSelectedLead(null);
-    await onRefresh();
-    setFeedback(`Removed lead for ${lead.customerName}.`);
+    setFeedback(null);
+    try {
+      await apiFetch(`/api/leads/${lead.id}`, { method: 'DELETE' });
+      setSelectedLead(null);
+      await onRefresh();
+      setFeedback({ type: 'success', message: `Removed lead for ${lead.customerName}.` });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Unable to delete lead.' });
+    }
   }
 
   async function handleAddNote(e: React.FormEvent) {
     e.preventDefault();
     if (!activeLead || !noteText.trim()) return;
-    await apiFetch(`/api/leads/${activeLead.id}/notes`, {
-      method: 'POST',
-      body: JSON.stringify({ text: noteText }),
-    });
-    setNoteText('');
-    await onRefresh();
+    setFeedback(null);
+    try {
+      await apiFetch(`/api/leads/${activeLead.id}/notes`, {
+        method: 'POST',
+        body: JSON.stringify({ text: noteText }),
+      });
+      setNoteText('');
+      await onRefresh();
+      setFeedback({ type: 'success', message: 'Follow-up note added.' });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Unable to save note.' });
+    }
   }
 
   async function handleCreateLead(e: React.FormEvent) {
     e.preventDefault();
-    await apiFetch('/api/leads', {
-      method: 'POST',
-      body: JSON.stringify({
-        businessProfileId: activeProfile?.id,
-        customerName: newCustomer,
-        requestedService: newService,
-        location: newLocation,
-        contactInfo: newContact,
-        enquiryDescription: newDesc,
-        priority: newPriority,
-        assignedTo: teamMembers[0]?.name ?? currentUser.name,
-      }),
-    });
-    setShowNewModal(false);
-    setNewCustomer('');
-    setNewService('');
-    setNewLocation('');
-    setNewContact('');
-    setNewDesc('');
-    await onRefresh();
-    setFeedback(`Added new lead for ${newCustomer}.`);
+    setFeedback(null);
+    try {
+      await apiFetch('/api/leads', {
+        method: 'POST',
+        body: JSON.stringify({
+          businessProfileId: activeProfile?.id,
+          customerName: newCustomer,
+          requestedService: newService,
+          location: newLocation,
+          contactInfo: newContact,
+          enquiryDescription: newDesc,
+          priority: newPriority,
+          assignedTo: teamMembers[0]?.name ?? currentUser.name,
+        }),
+      });
+      const createdName = newCustomer;
+      setShowNewModal(false);
+      setNewCustomer('');
+      setNewService('');
+      setNewLocation('');
+      setNewContact('');
+      setNewDesc('');
+      await onRefresh();
+      setFeedback({ type: 'success', message: `Added new lead for ${createdName}.` });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Unable to create lead.' });
+    }
   }
 
   return (
@@ -137,9 +165,19 @@ export function LeadsView({ leads, teamMembers, activeProfile, currentUser, onRe
       </div>
 
       {feedback && (
-        <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 text-xs text-emerald-800 dark:text-emerald-300">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{feedback}</span>
+        <div
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs ${
+            feedback.type === 'success'
+              ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300'
+              : 'border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 text-red-800 dark:text-red-300'
+          }`}
+        >
+          {feedback.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+          )}
+          <span>{feedback.message}</span>
         </div>
       )}
 

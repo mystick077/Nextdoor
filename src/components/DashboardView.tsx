@@ -1,16 +1,19 @@
 import React, { useState } from 'react';
 import { ArrowUpRight, CheckCircle2, AlertTriangle, XCircle, Clock } from 'lucide-react';
 import { formatBritishDateTime } from '../lib/api';
-import type { DashboardSummary } from '../types';
+import type { DashboardSummary, LeadItem, PostItem } from '../types';
 import { InteractiveAreaChart, InteractiveDualBarChart } from './Charts';
+import { PerformanceOverview } from './PerformanceOverview';
 
 interface DashboardViewProps {
   summary: DashboardSummary | null;
+  posts?: PostItem[];
+  leads?: LeadItem[];
   loading: boolean;
   onNavigate: (section: string) => void;
 }
 
-export function DashboardView({ summary, loading, onNavigate }: DashboardViewProps) {
+export function DashboardView({ summary, posts = [], leads = [], loading, onNavigate }: DashboardViewProps) {
   const [chartMode, setChartMode] = useState<'weekly' | 'monthly'>('weekly');
   const [activityChartTab, setActivityChartTab] = useState<'posting' | 'comments' | 'leads'>('posting');
 
@@ -116,6 +119,15 @@ export function DashboardView({ summary, loading, onNavigate }: DashboardViewPro
           ))}
         </div>
       </section>
+
+      {/* Performance Overview Summary + Recharts Bar Chart */}
+      <PerformanceOverview
+        summary={summary}
+        posts={posts}
+        leads={leads}
+        onNavigate={onNavigate}
+        analyticsTarget="analytics"
+      />
 
       {/* Primary Interactive Charts */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">

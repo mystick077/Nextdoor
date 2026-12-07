@@ -28,6 +28,7 @@ import {
   History,
   Send,
   Trees,
+  Camera,
 } from 'lucide-react';
 import { AccountsIntegrationsView } from './components/AccountsIntegrationsView';
 import { AnalyticsReportsView } from './components/AnalyticsReportsView';
@@ -37,6 +38,7 @@ import { CalendarView } from './components/CalendarView';
 import { CommentsRepliesView } from './components/CommentsRepliesView';
 import { DashboardView } from './components/DashboardView';
 import { LeadsView } from './components/LeadsView';
+import { AvatarPickerControl, MemberAvatar } from './components/MemberAvatar';
 import { MonitoringView } from './components/MonitoringView';
 import { PostsAndGeneratorView } from './components/PostsAndGeneratorView';
 import { SurreyOakAnalyticsView } from './components/SurreyOakAnalyticsView';
@@ -150,6 +152,10 @@ export default function App() {
   const [loadingData, setLoadingData] = useState(false);
   const [connectWizardSignal, setConnectWizardSignal] = useState(0);
   const [preselectedImage, setPreselectedImage] = useState<PortfolioImageItem | null>(null);
+  const [avatarModalOpen, setAvatarModalOpen] = useState(false);
+  const [avatarDraft, setAvatarDraft] = useState('');
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [savingAvatar, setSavingAvatar] = useState(false);
 
   // Domain State
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
@@ -207,8 +213,10 @@ export default function App() {
     })();
   }, []);
 
-  const refreshWorkspace = useCallback(async () => {
-    setLoadingData(true);
+  const refreshWorkspace = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoadingData(true);
+    }
     try {
       const surreyQuery = `?profileId=${encodeURIComponent(SURREY_OAK_PROFILE_ID)}`;
 
@@ -270,15 +278,38 @@ export default function App() {
       setSurreyAccounts(accountsData);
       setSurreyPosts(postsData);
       setSurreyLeads(leadsData);
+    } catch {
+      if (!silent) {
+        // Initial load errors are surfaced within child views on user action
+      }
     } finally {
-      setLoadingData(false);
+      if (!silent) {
+        setLoadingData(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    if (currentUser) {
+    if (currentUser?.id) {
       void refreshWorkspace();
     }
+  }, [currentUser?.id, refreshWorkspace]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshWorkspace(true);
+      }
+    }, 30000);
+    const onFocus = () => {
+      void refreshWorkspace(true);
+    };
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
   }, [currentUser, refreshWorkspace]);
 
   function handleOpenConnectNextdoor() {
@@ -294,29 +325,41 @@ export default function App() {
     }
     setAuthToken(null);
     setCurrentUser(null);
-    const status = await apiFetch<{
-      requiresSetup: boolean;
-      hasEnvPasscode: boolean;
-      defaultAdminName: string;
-      defaultAdminEmail: string;
-    }>('/api/auth/status');
-    setAuthStatus({
-      checked: true,
-      requiresSetup: status.requiresSetup,
-      hasEnvPasscode: status.hasEnvPasscode,
-      defaultAdminName: status.defaultAdminName,
-      defaultAdminEmail: status.defaultAdminEmail,
-    });
+    try {
+      const status = await apiFetch<{
+        requiresSetup: boolean;
+        hasEnvPasscode: boolean;
+        defaultAdminName: string;
+        defaultAdminEmail: string;
+      }>('/api/auth/status');
+      setAuthStatus({
+        checked: true,
+        requiresSetup: status.requiresSetup,
+        hasEnvPasscode: status.hasEnvPasscode,
+        defaultAdminName: status.defaultAdminName,
+        defaultAdminEmail: status.defaultAdminEmail,
+      });
+    } catch {
+      setAuthStatus((prev) => ({ ...prev, checked: true }));
+    }
   }
 
   async function handleMarkAllNotifsRead() {
-    await apiFetch('/api/notifications/mark-all-read', { method: 'POST' });
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    try {
+      await apiFetch('/api/notifications/mark-all-read', { method: 'POST' });
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    } catch {
+      // ignore transient network errors
+    }
   }
 
   async function handleClickNotification(notif: NotificationItem) {
-    await apiFetch(`/api/notifications/${notif.id}/read`, { method: 'PUT' });
-    setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n)));
+    try {
+      await apiFetch(`/api/notifications/${notif.id}/read`, { method: 'PUT' });
+      setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n)));
+    } catch {
+      // ignore transient network errors
+    }
     setNotifOpen(false);
     const target = notif.targetSection as NavKey;
     if (ALL_NAV_ITEMS.some((i) => i.key === target)) {
@@ -344,7 +387,34 @@ export default function App() {
     );
   }
 
+  const activeUser = teamMembers.find((m) => m.id === currentUser.id) ?? currentUser;
   const activeProfile = surreyProfile ?? profiles[0] ?? null;
+
+  function openAvatarModal() {
+    setAvatarDraft(activeUser.avatarUrl ?? '');
+    setAvatarError(null);
+    setAvatarModalOpen(true);
+  }
+
+  async function handleSaveAvatar(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingAvatar(true);
+    setAvatarError(null);
+    try {
+      const updated = await apiFetch<TeamMember>('/api/auth/me/avatar', {
+        method: 'PUT',
+        body: JSON.stringify({ avatarUrl: avatarDraft.trim() }),
+      });
+      setCurrentUser(updated);
+      setTeamMembers((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+      setAvatarModalOpen(false);
+      void refreshWorkspace(true);
+    } catch (err) {
+      setAvatarError(err instanceof Error ? err.message : 'Unable to update profile image.');
+    } finally {
+      setSavingAvatar(false);
+    }
+  }
 
   const unreadNotifCount = notifications.filter((n) => !n.read).length;
   const activeNavMeta = ALL_NAV_ITEMS.find((i) => i.key === activeNav) ?? ALL_NAV_ITEMS[0];
@@ -481,18 +551,23 @@ export default function App() {
         </nav>
 
         <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <img
-              src="/src/assets/images/avatar_manager_portrait_1796365483944.jpg"
-              alt={currentUser.name}
-              referrerPolicy="no-referrer"
-              className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
-            />
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">{currentUser.name}</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{currentUser.role}</div>
+          <button
+            type="button"
+            onClick={openAvatarModal}
+            title={activeUser.avatarUrl ? 'Change or remove profile photo' : 'Add profile photo'}
+            className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-lg p-1 -m-1 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors group"
+          >
+            <div className="relative shrink-0">
+              <MemberAvatar name={activeUser.name} avatarUrl={activeUser.avatarUrl} sizeClass="w-8 h-8" textClass="text-xs" />
+              <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 group-hover:text-emerald-700 dark:group-hover:text-emerald-400">
+                <Camera className="w-2 h-2" />
+              </span>
             </div>
-          </div>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">{activeUser.name}</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{activeUser.role}</div>
+            </div>
+          </button>
           <button
             onClick={handleLogout}
             title="Sign out"
@@ -586,6 +661,30 @@ export default function App() {
                 })}
               </div>
             </nav>
+            <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  openAvatarModal();
+                }}
+                title={activeUser.avatarUrl ? 'Change or remove profile photo' : 'Add profile photo'}
+                className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-lg p-1 -m-1 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors"
+              >
+                <MemberAvatar name={activeUser.name} avatarUrl={activeUser.avatarUrl} sizeClass="w-8 h-8" textClass="text-xs" />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">{activeUser.name}</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{activeUser.role}</div>
+                </div>
+              </button>
+              <button
+                onClick={handleLogout}
+                title="Sign out"
+                className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 shrink-0"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
           </aside>
         </div>
       )}
@@ -731,6 +830,7 @@ export default function App() {
               }
               profile={surreyProfile}
               knowledgeBase={surreyKnowledgeBase}
+              summary={surreySummary}
               accounts={surreyAccounts}
               posts={surreyPosts}
               leads={surreyLeads}
@@ -818,6 +918,8 @@ export default function App() {
           {activeNav === 'dashboard' && (
             <DashboardView
               summary={summary}
+              posts={posts}
+              leads={leads}
               loading={loadingData && !summary}
               onNavigate={(sec) => setActiveNav(sec as NavKey)}
             />
@@ -830,6 +932,7 @@ export default function App() {
               accounts={accounts}
               activeProfile={activeProfile}
               knowledgeBase={surreyKnowledgeBase}
+              images={surreyImages}
               currentUser={currentUser}
               onRefresh={() => refreshWorkspace()}
               onOpenConnectNextdoor={handleOpenConnectNextdoor}
@@ -843,6 +946,7 @@ export default function App() {
               accounts={accounts}
               activeProfile={activeProfile}
               knowledgeBase={surreyKnowledgeBase}
+              images={surreyImages}
               currentUser={currentUser}
               onRefresh={() => refreshWorkspace()}
               onOpenConnectNextdoor={handleOpenConnectNextdoor}
@@ -948,7 +1052,7 @@ export default function App() {
               mode="team"
               teamMembers={teamMembers}
               logs={logs}
-              currentUser={currentUser}
+              currentUser={activeUser}
               onUserChanged={setCurrentUser}
               onRefresh={() => refreshWorkspace()}
             />
@@ -959,13 +1063,60 @@ export default function App() {
               mode="logs"
               teamMembers={teamMembers}
               logs={logs}
-              currentUser={currentUser}
+              currentUser={activeUser}
               onUserChanged={setCurrentUser}
               onRefresh={() => refreshWorkspace()}
             />
           )}
         </main>
       </div>
+
+      {avatarModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveAvatar}
+            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4"
+          >
+            <div>
+              <h3 className="text-base font-semibold text-slate-900 dark:text-white">Profile Photo</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Upload a custom photo or paste a public HTTPS image URL for {activeUser.name}.
+              </p>
+            </div>
+
+            {avatarError && (
+              <div className="px-3 py-2 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 text-xs text-red-700 dark:text-red-300">
+                {avatarError}
+              </div>
+            )}
+
+            <AvatarPickerControl
+              name={activeUser.name}
+              value={avatarDraft}
+              onChange={setAvatarDraft}
+              onError={setAvatarError}
+              label="Account Image"
+            />
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setAvatarModalOpen(false)}
+                className="px-4 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingAvatar}
+                className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white"
+              >
+                {savingAvatar ? 'Saving...' : 'Save Photo'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

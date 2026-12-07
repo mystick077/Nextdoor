@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   Crop,
   Download,
@@ -190,18 +191,30 @@ export function SurreyOakImageLibraryView({
   }
 
   async function handleToggleApproved(img: PortfolioImageItem) {
-    await apiFetch(`/api/surrey-oak/images/${img.id}`, {
-      method: 'PUT',
-      body: JSON.stringify({ approved: !img.approved }),
-    });
-    await onRefresh();
-    setFeedback(`${img.title} marked ${!img.approved ? 'Approved' : 'Unapproved'}.`);
+    setFeedback(null);
+    setErrorMsg(null);
+    try {
+      await apiFetch(`/api/surrey-oak/images/${img.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ approved: !img.approved }),
+      });
+      await onRefresh();
+      setFeedback(`${img.title} marked ${!img.approved ? 'Approved' : 'Unapproved'}.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to update image approval.');
+    }
   }
 
   async function handleDelete(img: PortfolioImageItem) {
-    await apiFetch(`/api/surrey-oak/images/${img.id}`, { method: 'DELETE' });
-    await onRefresh();
-    setFeedback(`Removed "${img.title}" from library.`);
+    setFeedback(null);
+    setErrorMsg(null);
+    try {
+      await apiFetch(`/api/surrey-oak/images/${img.id}`, { method: 'DELETE' });
+      await onRefresh();
+      setFeedback(`Removed "${img.title}" from library.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to delete image.');
+    }
   }
 
   return (
@@ -231,6 +244,12 @@ export function SurreyOakImageLibraryView({
         <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 text-xs text-emerald-900 dark:text-emerald-200">
           <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700" />
           <span>{feedback}</span>
+        </div>
+      )}
+      {errorMsg && !modalOpen && (
+        <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 text-xs text-red-800 dark:text-red-300">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{errorMsg}</span>
         </div>
       )}
 

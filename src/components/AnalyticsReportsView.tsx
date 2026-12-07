@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Download } from 'lucide-react';
+import { toLocalDateKey } from '../lib/api';
 import type { DashboardSummary, LeadItem, PostItem } from '../types';
 import { InteractiveAreaChart, InteractiveDualBarChart } from './Charts';
 
@@ -14,12 +15,16 @@ export function AnalyticsReportsView({ summary, posts, leads }: AnalyticsReports
 
   if (!summary) return null;
 
+  const todayKey = toLocalDateKey(new Date());
+  const weekCutoff = toLocalDateKey(new Date(Date.now() - 6 * 86400000));
+  const monthCutoff = toLocalDateKey(new Date(Date.now() - 29 * 86400000));
+
   const slice =
     reportPeriod === 'daily'
-      ? summary.dailyMetrics.slice(-1)
+      ? summary.dailyMetrics.filter((m) => m.date === todayKey)
       : reportPeriod === 'weekly'
-        ? summary.dailyMetrics.slice(-7)
-        : summary.dailyMetrics;
+        ? summary.dailyMetrics.filter((m) => m.date >= weekCutoff)
+        : summary.dailyMetrics.filter((m) => m.date >= monthCutoff);
 
   const totalPosts = slice.reduce((s, m) => s + m.postsPublished, 0);
   const totalComments = slice.reduce((s, m) => s + m.commentsPublished, 0);
@@ -37,7 +42,7 @@ export function AnalyticsReportsView({ summary, posts, leads }: AnalyticsReports
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `surrey-oak-landscapes-${reportPeriod}-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `surrey-oak-landscapes-${reportPeriod}-report-${todayKey}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
